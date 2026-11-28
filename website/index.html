@@ -55,7 +55,7 @@
           <button class="button primary" type="submit" data-engine-control disabled>Open session</button>
           <details class="options">
             <summary>Authentication options</summary>
-            <label class="check-field"><input name="invalidMac" type="checkbox" data-engine-control disabled> Use an invalid test signature</label>
+            <label class="check-field"><input name="invalidMac" type="checkbox" data-engine-control disabled> Use an invalid HMAC tag</label>
           </details>
         </form>
         <div class="hardware-actions">
@@ -210,10 +210,8 @@
             <label class="field">Allowed instruments<input name="allowed_instruments" type="text" aria-describedby="allowlist-help" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
             <p class="field-help" id="allowlist-help">Up to <span id="instrument-limit">8</span> unique IDs, separated by commas.</p>
             <label class="field">Max quantity<input name="max_quantity" type="text" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-            <div class="field-grid">
-              <label class="field">Min price<input name="min_price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-              <label class="field">Max price<input name="max_price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-            </div>
+            <label class="field">Min price<input name="min_price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
+            <label class="field">Max price<input name="max_price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
             <label class="field">Max notional<input name="max_notional" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
             <div class="field-grid">
               <label class="field">Orders per window<input name="max_orders_per_window" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" data-engine-control disabled></label>

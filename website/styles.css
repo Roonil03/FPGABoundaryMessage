@@ -345,7 +345,7 @@ h2 { font-size: 1.15rem; line-height: 1.22; letter-spacing: -.025em; }
 .source-panel .panel-header { flex-wrap: wrap; }
 .source-archive { text-decoration: none; }
 .source-archive:hover { border-color: #7894dd; background: #e8efff; }
-.featured-sources { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; padding: 0; margin-bottom: .8rem; list-style: none; }
+.featured-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .65rem; padding: 0; margin-bottom: .8rem; list-style: none; }
 .featured-sources a {
   display: block;
   height: 100%;
