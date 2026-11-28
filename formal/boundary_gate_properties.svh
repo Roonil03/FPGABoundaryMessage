@@ -7,6 +7,16 @@
     logic formal_admitted;
     logic [31:0] formal_authenticated_epoch;
     logic formal_past_valid = 1'b0;
+    logic previous_stall;
+    always @(posedge clk) previous_stall <= rst_n && out_valid && !out_ready;
+
+    // Keep the four cover predicates visible to Yosys's bounded SAT queries.
+    (* keep *) wire cover_new = out_valid && out_ready && is_new_order;
+    (* keep *) wire cover_cancel = out_valid && out_ready && is_cancel;
+    (* keep *) wire cover_stall_resume = formal_past_valid && rst_n && previous_stall &&
+                                         out_valid && out_ready;
+    (* keep *) wire cover_stall_kill = formal_past_valid && rst_n && previous_stall &&
+                                       kill && !out_valid;
 
     wire formal_known_frame = valid_length && encoding == ENCODING_TYPE && valid_schema &&
                               known_template && valid_block;
@@ -127,10 +137,8 @@
                 assert (state == RECEIVE && !out_valid);
         end
 
-        cover (out_valid && out_ready && is_new_order);
-        cover (out_valid && out_ready && is_cancel);
-        if (formal_past_valid && rst_n && $past(rst_n)) begin
-            cover ($past(out_valid && !out_ready) && out_valid && out_ready);
-            cover ($past(out_valid && !out_ready) && kill && !out_valid);
-        end
+        cover (cover_new);
+        cover (cover_cancel);
+        cover (cover_stall_resume);
+        cover (cover_stall_kill);
     end
