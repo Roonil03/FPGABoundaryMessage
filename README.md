@@ -1,8 +1,20 @@
 # FPGA order-entry boundary gate
 
-This simulation accepts synthetic order-entry messages, checks each complete frame in SystemVerilog, and compares its decision and output bytes with a C++ reference. A new session starts closed. Only new orders and cancels that pass validation can reach the simulated receiver.
+Filter binary order-entry messages from a pipe, embed the C++ gate in an application, or synthesize the SystemVerilog core. A session starts closed. A signed setup establishes the epoch before orders and cancels can pass. The protocol and signing key are for research use.
 
-## Run
+## Run the packet filter
+
+On Linux or WSL, install a C++17 compiler, CMake and the OpenSSL development headers. Build the filter and feed it a sample stream from the Rust CLI.
+
+```sh
+cmake -S model -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native --target gate-filter
+cargo run --quiet --locked -- sample | build/native/gate-filter --audit > accepted.sofh
+```
+
+With the default policy, the sample writes a signed setup, a new order and a cancel. The filter writes 67 bytes to `accepted.sofh`: the original 41-byte order followed by the 26-byte cancel. Diagnostics go to standard error. For the binary record format, policy builds and library API, see [Native integration](docs/native.md).
+
+## Verify the hardware
 
 Use Linux or Ubuntu under WSL with Rust and Cargo (tested with 1.91), a C++17 compiler, OpenSSL development headers, and Icarus Verilog. The Ubuntu packages for the C++ and RTL tools are `g++ libssl-dev iverilog`. Run the simulator from the repository root.
 

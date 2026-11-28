@@ -106,7 +106,6 @@ struct Schema {
     templates: Vec<Template>,
 }
 
-#[cfg(test)]
 pub fn load(schema: &Path, policy: &Path) -> Result<Profile> {
     let schema_raw = read_input(schema)?;
     let policy_raw = read_input(policy)?;
