@@ -8,11 +8,11 @@ const website = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(website);
 const stage = await mkdtemp(path.join(website, ".stage-"));
 const destination = path.join(website, "dist");
-const runtimeFiles = ["index.html", "styles.css", "workbench.mjs", "engine.mjs"];
+const runtimeFiles = ["index.html", "styles.css", "workbench.mjs", "engine.mjs", "policy-import.mjs"];
 const roots = ["rtl", "generated", "schema", "policy", "src", "tests", "formal", "model", "docs", "website"];
 const topLevel = ["Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "Dockerfile", ".dockerignore",
   ".gitattributes", ".gitignore", ".github/workflows/pages.yml", ".github/workflows/container.yml"];
-const allowed = /\.(rs|cpp|hpp|sv|svh|md|json|xml|mjs|sh|html|css|svg)$/;
+const allowed = /\.(rs|cpp|hpp|sv|svh|md|json|xml|mjs|cjs|sh|html|css|svg)$/;
 
 try {
   execFileSync("bash", [path.join(website, "build-engine.sh"), stage], { cwd: root, stdio: "inherit" });
