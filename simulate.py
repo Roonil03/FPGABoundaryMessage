@@ -14,7 +14,6 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
-KEY = b"fpga-sim-test-key"
 
 
 @dataclass
@@ -30,27 +29,66 @@ class Event:
     state: dict | None = None
 
 
-def packet(template, epoch, sequence, fields=b""):
-    body = struct.pack("<II", epoch, sequence) + fields
-    return struct.pack(">IH", 14 + len(body), 0xEB50) + struct.pack(
-        "<4H", len(body), template, 1, 1) + body
+@dataclass
+class Profile:
+    schema: object
+    policy: dict
+    encoding: int
+    key: bytes
+
+    def __post_init__(self):
+        self.templates = {template.name: template for template in self.schema.templates}
+
+    def packet(self, name, epoch, sequence, **fields):
+        template = self.templates[name]
+        frame = bytearray(template.frame_bytes)
+        struct.pack_into(">IH", frame, 0, template.frame_bytes, self.encoding)
+        struct.pack_into("<4H", frame, 6, template.block_length, template.id,
+                         self.schema.id, self.schema.version)
+        for name, value in dict(epoch=epoch, sequence=sequence, **fields).items():
+            offset, width = template.fields[name]
+            frame[offset:offset + width] = value.to_bytes(width, "little")
+        return bytes(frame)
+
+    def setup(self, epoch):
+        frame = self.packet("Setup", epoch, 0)
+        offset, _ = self.templates["Setup"].fields["mac"]
+        return frame[:offset] + hmac.digest(self.key, frame[:offset], hashlib.sha256)
+
+    def order(self, epoch, sequence, order_id, instrument=None, side=1, qty=1, price=None):
+        return self.packet("NewOrder", epoch, sequence, orderId=order_id,
+                           instrument=self.policy["allowed_instruments"][0]
+                           if instrument is None else instrument,
+                           side=side, quantity=qty,
+                           price=self.policy["min_price"] if price is None else price)
+
+    def authentication(self, frame):
+        template = self.templates["Setup"]
+        offset, _ = template.fields["mac"]
+        return (len(frame) == template.frame_bytes and
+                int.from_bytes(frame[8:10], "little") == template.id and
+                hmac.compare_digest(frame[offset:],
+                                    hmac.digest(self.key, frame[:offset], hashlib.sha256)))
+
+    @property
+    def benchmark_count(self):
+        # Quantity one at the minimum price is admissible iff any new order is.
+        if self.policy["min_price"] > self.policy["max_notional"]:
+            return 0
+        return min(3, self.policy["order_id_capacity"], self.policy["max_orders_per_window"])
 
 
-def setup(epoch):
-    prefix = packet(1, epoch, 0, bytes(32))[:22]
-    return prefix + hmac.digest(KEY, prefix, hashlib.sha256)
+def load_profile(schema_path, policy_path):
+    # Reuse the generator's strict supported-subset validation.
+    tools_path = str(ROOT / "tools")
+    if tools_path not in sys.path:
+        sys.path.insert(0, tools_path)
+    from generate_profile import ENCODING_TYPE, TEST_KEY, read_policy, read_schema
+    return Profile(read_schema(schema_path.read_bytes()), read_policy(policy_path.read_bytes()),
+                   ENCODING_TYPE, TEST_KEY)
 
 
-def order(epoch, seq, order_id, instrument=1, side=1, qty=10, price=100):
-    return packet(2, epoch, seq, struct.pack("<IHBIQ", order_id, instrument, side, qty, price))
-
-
-def authentication(frame):
-    return (len(frame) == 54 and frame[8:10] == b"\x01\x00" and
-            hmac.compare_digest(frame[22:], hmac.digest(KEY, frame[:22], hashlib.sha256)))
-
-
-def corpus(seed, groups):
+def corpus(seed, groups, profile):
     examples = json.loads((ROOT / "generated/examples.json").read_text())
     header = (ROOT / "generated/profile.svh").read_text()
     reasons = {name: int(value) for name, value in
@@ -68,15 +106,21 @@ def corpus(seed, groups):
                 events.append(Event(name, step["op"], state=step.get("expect_state")))
 
     rng = random.Random(seed)
+    policy = profile.policy
+    instruments = policy["allowed_instruments"]
+    allowed = set(instruments)
+    denied_instrument = next(value for value in range(65536) if value not in allowed)
+    quantities = [0, 1, policy["max_quantity"], min(2**32 - 1, policy["max_quantity"] + 1)]
+    prices = [0, policy["min_price"], policy["max_price"],
+              min(2**64 - 1, policy["max_price"] + 1), 2**63]
     for group in range(groups):
         name = f"random-{seed}-{group}"
         epoch = group + 1
-        events.extend([Event(name, "reset"), Event(name, "frame", setup(epoch))])
+        events.extend([Event(name, "reset"), Event(name, "frame", profile.setup(epoch))])
         for seq in range(1, 26):
-            fields = (rng.randrange(1, 12), rng.choice([1, 2, 7]),
-                      rng.choice([1, 2, 1, 3]), rng.choice([0, 1, 4, 250, 1000, 1001]),
-                      rng.choice([9, 10, 100, 100_000, 100_001, 2**63]))
-            frame = order(epoch, seq, *fields)
+            fields = (rng.randrange(1, 12), rng.choice([rng.choice(instruments), denied_instrument]),
+                      rng.choice([1, 2, 1, 3]), rng.choice(quantities), rng.choice(prices))
+            frame = profile.order(epoch, seq, *fields)
             if rng.randrange(4) == 0:
                 # Exercise structural errors without consuming the valid sequence.
                 mutated = bytearray(frame)
@@ -85,11 +129,11 @@ def corpus(seed, groups):
                 events.append(Event(name, "frame", bytes(mutated)))
             kind = rng.randrange(7)
             if kind == 0:
-                frame = packet(4, epoch, seq)
+                frame = profile.packet("Heartbeat", epoch, seq)
             elif kind == 1:
-                frame = packet(3, epoch, seq, struct.pack("<I", fields[0]))
+                frame = profile.packet("Cancel", epoch, seq, orderId=fields[0])
             elif kind == 2:
-                frame = order(epoch, seq, seq)
+                frame = profile.order(epoch, seq, seq)
             if rng.randrange(6) == 0:
                 events.append(Event(name, "window_tick"))
             events.append(Event(name, "frame", frame, stall=rng.randrange(6), bubbles=bool(seq % 2)))
@@ -98,13 +142,16 @@ def corpus(seed, groups):
         events.append(Event(name, "frame", rng.randbytes(rng.randrange(1, 150))))
 
     for mode in (1, 2, 3):
+        if mode in (1, 2) and not profile.benchmark_count:
+            continue
         name = f"atomic-{mode}"
-        events.extend([Event(name, "reset"), Event(name, "frame", setup(1)),
-                       Event(name, "frame", order(1, 1, 5), mode=mode, stall=8),
-                       Event(name, "frame", order(1, 2, 6))])
-    events.extend([Event("latency", "reset"), Event("latency", "frame", setup(1))])
-    for seq in (1, 2, 3):
-        events.append(Event("latency", "frame", order(1, seq, seq), reasons["OK"], True))
+        events.extend([Event(name, "reset"), Event(name, "frame", profile.setup(1)),
+                       Event(name, "frame", profile.order(1, 1, 5), mode=mode, stall=8),
+                       Event(name, "frame", profile.order(1, 2, 6))])
+    if profile.benchmark_count:
+        events.extend([Event("latency", "reset"), Event("latency", "frame", profile.setup(1))])
+        for seq in range(1, profile.benchmark_count + 1):
+            events.append(Event("latency", "frame", profile.order(1, seq, seq), reasons["OK"], True))
     return events
 
 
@@ -112,7 +159,7 @@ def run(args, **kw):
     return subprocess.run(args, check=True, cwd=ROOT, **kw)
 
 
-def compare(events):
+def compare(events, profile):
     commands, trace, indexes = [], [], []
     for event in events:
         if event.op == "frame":
@@ -123,7 +170,7 @@ def compare(events):
                 commands.append("KILL" if event.mode == 1 else "RESET")
             # A byte stream has no zero-byte transfer. Empty datagrams are software-only.
             if frame:
-                trace.append(f"3 {len(frame)} {int(authentication(frame))} {event.stall} "
+                trace.append(f"3 {len(frame)} {int(profile.authentication(frame))} {event.stall} "
                              f"{int(event.bubbles)} {event.mode} " + frame.hex(" "))
         else:
             op, code = {"reset": ("RESET", 0), "kill": ("KILL", 1),
@@ -171,30 +218,44 @@ def compare(events):
         delivered += int(actual[7] != "-")
         if event.name == "latency" and actual[7] != "-":
             timings.append(tuple(map(int, actual[8:])))
-    if len(timings) != 3:
+    if len(timings) != profile.benchmark_count:
         raise ValueError("missing benchmark transfers")
     latency = [end - start for start, end in timings]
     intervals = [b[1] - a[1] for a, b in zip(timings, timings[1:])]
     print(f"PASS: {len(trace)} stream events, {frames_checked} frames, {delivered} packets delivered.")
-    print(f"41-byte new orders, no stalls: first input to output handshake {latency} cycles; "
-          f"successive output handshakes {intervals} cycles apart.")
+    if timings:
+        print(f"{profile.templates['NewOrder'].frame_bytes}-byte new orders, no stalls: "
+              f"first input to output handshake {latency} cycles.")
+        if intervals:
+            print(f"Successive output handshakes {intervals} cycles apart.")
+        else:
+            print("Throughput interval unavailable: policy permits only one consecutive admission.")
+    else:
+        print("Admission-dependent revocation and timing probes skipped: "
+              "the policy permits no new orders (minimum price exceeds maximum notional).")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=20261128)
     parser.add_argument("--groups", type=int, default=40, help="number of randomized sessions")
+    parser.add_argument("--schema", type=Path, default=ROOT / "schema/order-entry.xml")
+    parser.add_argument("--policy", type=Path, default=ROOT / "policy/default.json")
     args = parser.parse_args()
     if args.groups < 0:
         parser.error("groups must be nonnegative")
+    args.schema = args.schema.resolve()
+    args.policy = args.policy.resolve()
     BUILD.mkdir(exist_ok=True)
-    run([sys.executable, "tools/generate_profile.py", "--check"])
+    run([sys.executable, "tools/generate_profile.py", "--check", "--schema", args.schema,
+         "--policy", args.policy])
+    profile = load_profile(args.schema, args.policy)
     run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
          "-Igenerated", "model/main.cpp", "model/gate.cpp", "model/auth.cpp",
          "-lcrypto", "-o", BUILD / "gate_reference"])
     run(["iverilog", "-g2012", "-Igenerated", "-s", "stream_tb", "-o", BUILD / "stream.vvp",
          "rtl/boundary_gate.sv", "tests/stream_tb.sv"])
-    compare(corpus(args.seed, args.groups))
+    compare(corpus(args.seed, args.groups, profile), profile)
 
 
 if __name__ == "__main__":

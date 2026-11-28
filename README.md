@@ -12,6 +12,8 @@ python3 simulate.py
 
 The command checks the generated files, builds both implementations in `build/`, runs the directed examples and seeded random sessions, then checks their decisions, state, and output bytes. To change the random corpus, run `python3 simulate.py --seed 17 --groups 100`. No hardware or network connection is needed for a run.
 
+Random frames and timing probes use the configured schema identifiers and policy limits. The timing sample contains up to three consecutive admitted orders, limited by the ID capacity and rate window. A policy that permits no new orders skips the admission-dependent timing and output-revocation probes and reports the reason. The partial-input reset probe still runs. If generating from other input paths, pass the same `--schema` and `--policy` paths to both the generator and `simulate.py`.
+
 For the RTL safety proof, install Yosys and run `sh formal/check.sh`. It checks complete-frame admission, authentication and risk prerequisites, absence of output under kill or reset, and byte preservation under backpressure. The proof assumes a trusted setup-verification result and the input ready/valid contract.
 
 ## Simulated performance
