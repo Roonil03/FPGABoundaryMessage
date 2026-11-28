@@ -61,6 +61,13 @@ enum Command {
     },
     /// Prove the gate's safety assertions by temporal induction.
     Prove,
+    /// Write a signed setup, new order and cancel as binary gate-filter input records.
+    Sample {
+        #[arg(long)]
+        schema: Option<PathBuf>,
+        #[arg(long)]
+        policy: Option<PathBuf>,
+    },
     /// Seek a bounded witness for each formal cover point.
     Cover {
         #[arg(long, default_value = "128", value_parser = clap::value_parser!(u32).range(1..))]
@@ -86,6 +93,24 @@ fn main() -> Result<()> {
             simulation::run(root, &generated, &profile, seed, groups)
         }
         Command::Prove => formal::prove(root),
+        Command::Sample { schema, policy } => {
+            use std::io::{self, Write};
+            let profile = profile::load(
+                &schema.unwrap_or_else(|| root.join("schema/order-entry.xml")),
+                &policy.unwrap_or_else(|| root.join("policy/default.json")),
+            )?;
+            let wire = wire::Wire::new(&profile);
+            let mut output = io::stdout().lock();
+            for frame in [
+                wire.setup(1),
+                wire.order(1, 1, wire.default_order(1)),
+                wire.cancel(1, 2, 1),
+            ] {
+                output.write_all(&(frame.len() as u32).to_be_bytes())?;
+                output.write_all(&frame)?;
+            }
+            Ok(output.flush()?)
+        }
         Command::Cover { depth } => formal::cover(root, depth),
     }
 }
