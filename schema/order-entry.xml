@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sbe:messageSchema xmlns:sbe="http://fixprotocol.io/2016/sbe"
+                   package="sim.orderentry" id="1" version="1"
+                   byteOrder="littleEndian" headerType="messageHeader">
+    <types>
+        <type name="uint8" primitiveType="uint8"/>
+        <type name="uint16" primitiveType="uint16"/>
+        <type name="uint32" primitiveType="uint32"/>
+        <type name="uint64" primitiveType="uint64"/>
+        <type name="hmacSha256" primitiveType="uint8" length="32"/>
+        <composite name="messageHeader">
+            <type name="blockLength" primitiveType="uint16"/>
+            <type name="templateId" primitiveType="uint16"/>
+            <type name="schemaId" primitiveType="uint16"/>
+            <type name="version" primitiveType="uint16"/>
+        </composite>
+    </types>
+    <sbe:message name="Setup" id="1" blockLength="40">
+        <field name="epoch" id="1" type="uint32"/>
+        <field name="sequence" id="2" type="uint32"/>
+        <field name="mac" id="3" type="hmacSha256"/>
+    </sbe:message>
+    <sbe:message name="NewOrder" id="2" blockLength="27">
+        <field name="epoch" id="1" type="uint32"/>
+        <field name="sequence" id="2" type="uint32"/>
+        <field name="orderId" id="4" type="uint32"/>
+        <field name="instrument" id="5" type="uint16"/>
+        <field name="side" id="6" type="uint8"/>
+        <field name="quantity" id="7" type="uint32"/>
+        <field name="price" id="8" type="uint64"/>
+    </sbe:message>
+    <sbe:message name="Cancel" id="3" blockLength="12">
+        <field name="epoch" id="1" type="uint32"/>
+        <field name="sequence" id="2" type="uint32"/>
+        <field name="orderId" id="4" type="uint32"/>
+    </sbe:message>
+    <sbe:message name="Heartbeat" id="4" blockLength="8">
+        <field name="epoch" id="1" type="uint32"/>
+        <field name="sequence" id="2" type="uint32"/>
+    </sbe:message>
+</sbe:messageSchema>

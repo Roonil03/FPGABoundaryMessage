@@ -1,0 +1,11 @@
+{
+  "schema_sha256": "84256fb5f015fd199ef18bc140b071db9d12fd3353c31a7151dbd343e35e5ba3",
+  "policy_sha256": "931584d26dce63da33e4416d588f35cac577d75ae8423f7481b54de7fade5812",
+  "schema_id": 1,
+  "schema_version": 1,
+  "artifacts": {
+    "profile.hpp": "b6f4405ab49e85d01dd9039965b6eec334520793e619aa341149f560ea520e0a",
+    "profile.svh": "327f3a48813d1d5ae35cb7eec3185adfe23757ef0d29c5f71318ca0cdc36c79b",
+    "examples.json": "21fde77dd93339728649cae6fbec8c8876abaab18d9bb6b607328771ea8dcb42"
+  }
+}

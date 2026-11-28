@@ -1,0 +1,9 @@
+{
+  "allowed_instruments": [1, 2],
+  "max_quantity": 1000,
+  "min_price": 10,
+  "max_price": 100000,
+  "max_notional": 10000000,
+  "max_orders_per_window": 4,
+  "order_id_capacity": 16
+}
