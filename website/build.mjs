@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -46,7 +46,11 @@ try {
   }
   await writeFile(path.join(source, "index.json"), JSON.stringify(files));
   execFileSync("tar", ["-czf", path.join(stage, "boundary-source.tar.gz"), "-C", source, "."], { cwd: root });
+  // The official Pages uploader excludes .github directories. Keep workflows
+  // in the downloadable archive and advertise only files served individually.
+  await writeFile(path.join(source, "index.json"), JSON.stringify(files.filter(name => !name.startsWith(".github/"))));
   await writeFile(path.join(stage, ".nojekyll"), "");
+  await chmod(stage, 0o755); // The deployment runner can differ from the container build user.
   await rm(destination, { recursive: true, force: true });
   await rename(stage, destination);
   console.log(`Built ${destination} with ${files.length} downloadable source files.`);
