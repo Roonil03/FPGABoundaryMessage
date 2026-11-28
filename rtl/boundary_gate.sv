@@ -11,6 +11,16 @@ module boundary_gate (
     input  wire          rate_tick,
     input  wire          kill,
 
+`ifdef BOUNDARY_GATE_RUNTIME_POLICY
+    input  wire [31:0]   policy_max_quantity,
+    input  wire [63:0]   policy_min_price,
+    input  wire [63:0]   policy_max_price,
+    input  wire [63:0]   policy_max_notional,
+    input  wire [15:0]   policy_max_orders_per_window,
+    input  wire [15:0]   policy_order_id_capacity,
+    input  wire [`BOUNDARY_GATE_INSTRUMENT_SLOTS*16-1:0] policy_instruments,
+`endif
+
     output wire          out_valid,
     input  wire          out_ready,
     output wire [511:0]  out_data,
@@ -28,6 +38,18 @@ module boundary_gate (
 );
     `include "profile.svh"
 
+`ifdef BOUNDARY_GATE_RUNTIME_POLICY
+    localparam integer ID_STORAGE_CAPACITY = `BOUNDARY_GATE_ID_STORAGE_CAPACITY;
+`else
+    localparam integer ID_STORAGE_CAPACITY = ORDER_ID_CAPACITY;
+    wire [31:0] policy_max_quantity = MAX_QUANTITY;
+    wire [63:0] policy_min_price = MIN_PRICE;
+    wire [63:0] policy_max_price = MAX_PRICE;
+    wire [63:0] policy_max_notional = MAX_NOTIONAL;
+    wire [15:0] policy_max_orders_per_window = 16'(MAX_ORDERS_PER_WINDOW);
+    wire [15:0] policy_order_id_capacity = 16'(ORDER_ID_CAPACITY);
+`endif
+
     localparam integer SIZE_BITS = $clog2(MAX_FRAME_BYTES + 2);
     localparam logic [SIZE_BITS-1:0] FRAME_CAPACITY = SIZE_BITS'(MAX_FRAME_BYTES);
     localparam logic [SIZE_BITS-1:0] OVERSIZE = FRAME_CAPACITY + 1'b1;
@@ -38,7 +60,7 @@ module boundary_gate (
     logic [511:0] frame_data;
     logic [SIZE_BITS-1:0] frame_size;
     logic setup_auth_ok;
-    logic [31:0] remembered_ids [0:ORDER_ID_CAPACITY-1];
+    logic [31:0] remembered_ids [0:ID_STORAGE_CAPACITY-1];
 
     // A transport must hold the whole input beat, including both sidebands,
     // stable through a stall. The trusted verifier supplies authentication on
@@ -84,6 +106,20 @@ module boundary_gate (
     wire [95:0] notional = {64'd0, quantity} * {32'd0, price};
     wire [31:0] window_count = rate_tick ? 32'd0 : accepted_in_window;
 
+`ifdef BOUNDARY_GATE_RUNTIME_POLICY
+    logic instrument_permitted;
+    always @* begin
+        instrument_permitted = 1'b0;
+        for (integer slot = 0; slot < `BOUNDARY_GATE_INSTRUMENT_SLOTS; slot = slot + 1) begin
+            // The generator reserves zero, so unused slots can be zero-filled.
+            if (instrument != 0 && instrument == policy_instruments[16*slot +: 16])
+                instrument_permitted = 1'b1;
+        end
+    end
+`else
+    wire instrument_permitted = allowed_instrument(instrument);
+`endif
+
     logic known_template;
     logic [15:0] required_block_length;
     logic [SIZE_BITS-1:0] required_frame_size;
@@ -115,7 +151,7 @@ module boundary_gate (
     logic order_id_seen;
     always @* begin
         order_id_seen = 1'b0;
-        for (integer slot = 0; slot < ORDER_ID_CAPACITY; slot = slot + 1) begin
+        for (integer slot = 0; slot < ID_STORAGE_CAPACITY; slot = slot + 1) begin
             if (slot < remembered_count && remembered_ids[slot] == order_id)
                 order_id_seen = 1'b1;
         end
@@ -189,19 +225,20 @@ module boundary_gate (
                         reason = REASON_UNKNOWN_ID;
                 end else if (order_id_seen)
                     reason = REASON_DUPLICATE_ID;
-                else if (!allowed_instrument(instrument))
+                else if (!instrument_permitted)
                     reason = REASON_INSTRUMENT;
-                else if (quantity == 0 || quantity > MAX_QUANTITY)
+                else if (quantity == 0 || quantity > policy_max_quantity)
                     reason = REASON_QUANTITY;
                 else if (notional[95:64] != 0)
                     reason = REASON_OVERFLOW;
-                else if (price == 0 || price < MIN_PRICE || price > MAX_PRICE)
+                else if (price == 0 || price < policy_min_price || price > policy_max_price)
                     reason = REASON_PRICE;
-                else if (notional[63:0] > MAX_NOTIONAL)
+                else if (notional[63:0] > policy_max_notional)
                     reason = REASON_NOTIONAL;
-                else if (window_count >= MAX_ORDERS_PER_WINDOW)
+                else if (window_count >= 32'(policy_max_orders_per_window))
                     reason = REASON_RATE;
-                else if (remembered_count >= ORDER_ID_CAPACITY)
+                else if (remembered_count >= 32'(policy_order_id_capacity) ||
+                         remembered_count >= ID_STORAGE_CAPACITY)
                     reason = REASON_CAPACITY;
                 else
                     admit = 1'b1;
