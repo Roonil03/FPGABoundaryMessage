@@ -1,0 +1,49 @@
+name: Gate workbench
+on:
+  pull_request:
+  push:
+    branches: [main, delivery]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and verify the static workbench
+        run: |
+          docker run --rm -v "$PWD:/project" -w /project ubuntu:24.04 bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends git ca-certificates nodejs g++ yosys yosys-dev emscripten
+            git config --global --add safe.directory /project
+            node website/build.mjs
+            node tests/browser_engine.mjs website/dist
+          '
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: website/dist
+  deploy:
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/delivery')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: github-pages-deploy
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
