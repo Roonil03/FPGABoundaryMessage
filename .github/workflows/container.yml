@@ -141,11 +141,17 @@ jobs:
             printf '\nRelease tag `%s`\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-            if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
-              docker buildx imagetools create --prefer-index=false --tag "$image:latest" "$pinned"
-              test "$(manifest_digest "$image:latest")" = "$digest"
-              printf '\nUpdated `%s`\n' "$image:latest" >> "$GITHUB_STEP_SUMMARY"
+          case "$GITHUB_REF" in
+            refs/heads/main) channel=latest ;;
+            refs/heads/delivery) channel=workbench ;;
+            *) channel='' ;;
+          esac
+          if [[ -n "$channel" ]]; then
+            branch_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
+            if [[ "$branch_sha" == "$GITHUB_SHA" ]]; then
+              alias="$image:$channel"
+              docker buildx imagetools create --prefer-index=false --tag "$alias" "$pinned"
+              test "$(manifest_digest "$alias")" = "$digest"
+              printf '\nUpdated `%s`\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
