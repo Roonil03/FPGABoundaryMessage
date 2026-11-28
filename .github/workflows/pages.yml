@@ -25,7 +25,12 @@ jobs:
             git config --global --add safe.directory /project
             node website/build.mjs
             node tests/browser_engine.mjs website/dist
+            node --test tests/policy_import.mjs
           '
+      - name: Test interactions and downloads in Chrome
+        run: |
+          npm ci --prefix website --ignore-scripts
+          npm test --prefix website
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: github.event_name != 'pull_request'
         with:
