@@ -2,6 +2,14 @@
 
 Filter binary order-entry messages from a pipe, embed the C++ gate in an application, or synthesize the SystemVerilog core. A session starts closed. A signed setup establishes the epoch before orders and cancels can pass. The protocol and signing key are for research use.
 
+## Use the workbench
+
+[Open the FPGA workbench](https://roonil03.github.io/FPGABoundaryMessage/). Start a session, send an order, and inspect the decision, delivered bytes and clock cycles. Change the policy to see how the same order behaves with different limits. Applying a policy resets the gate and requires a new setup.
+
+The static site clocks a WebAssembly build of the SystemVerilog design in your browser. You can download the source, export a policy for a native or synthesis build, and send exported records through the native filter. Physical deployment requires a board-specific clock, reset, transport and constraints. See [Browser engine](docs/browser-engine.md) and [Building the website](website/README.md).
+
+For a prebuilt Linux container, run `docker pull ghcr.io/roonil03/fpgaboundarymessage:workbench`. Use its default filter with a binary stream, or choose the Rust CLI as the entry point to generate samples and run the verification tools. See [Container commands](docs/container.md).
+
 ## Run the packet filter
 
 On Linux or WSL, install a C++17 compiler, CMake and the OpenSSL development headers. Build the filter and feed it a sample stream from the Rust CLI.

@@ -1,6 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 *.rs text eol=lf
+*.sh text eol=lf
 Cargo.lock text eol=lf
 schema/*.xml text eol=lf
 policy/*.json text eol=lf
