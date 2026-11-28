@@ -1,0 +1,151 @@
+name: Container image
+
+on:
+  pull_request:
+  push:
+    branches: [main, delivery]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &build_image
+        name: Build Linux image
+        shell: bash
+        run: |
+          docker buildx build --load --platform linux/amd64 --tag boundary-gate:ci \
+            --build-arg SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --build-arg REVISION="$GITHUB_SHA" .
+      - &smoke_test
+        name: Test the image offline
+        shell: bash
+        run: |
+          image=boundary-gate:ci
+          run=(docker run --rm --network none --read-only --cap-drop ALL
+            --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev,size=128m,mode=1777)
+          test "$(docker image inspect --format '{{.Config.User}}' "$image")" = '10001:10001'
+          "${run[@]}" --entrypoint boundary-gate "$image" generate --check
+          "${run[@]}" --entrypoint /bin/sh "$image" -ec \
+            'boundary-gate generate --out-dir /tmp/generated && boundary-gate simulate --out-dir /tmp/generated --groups 2'
+          "${run[@]}" --entrypoint boundary-gate "$image" prove
+
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          "${run[@]}" --entrypoint boundary-gate "$image" sample > "$work/input.bin"
+          "${run[@]}" -i "$image" < "$work/input.bin" > "$work/output.bin"
+          python3 - "$work" <<'PY'
+          import pathlib
+          import sys
+
+          work = pathlib.Path(sys.argv[1])
+          records = (work / 'input.bin').read_bytes()
+          frames = []
+          while records:
+              size = int.from_bytes(records[:4], 'big')
+              assert len(records) >= 4 and 0 < size <= len(records) - 4, 'invalid sample record'
+              frames.append(records[4:4 + size])
+              records = records[4 + size:]
+          assert len(frames) == 3, 'expected setup, new order, and cancel'
+          expected = frames[1] + frames[2]
+          assert len(expected) == 67 and (work / 'output.bin').read_bytes() == expected, \
+              'gate-filter output differs from the two original admitted frames'
+          PY
+
+  publish:
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' ||
+        github.ref == 'refs/heads/delivery' || startsWith(github.ref, 'refs/tags/v'))) ||
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/registry' ||
+        github.ref == 'refs/heads/delivery'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: container-publish-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - *checkout
+      - *build_image
+      - *smoke_test
+      - name: Publish the tested image to GHCR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          release=''
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo 'Release tags must be stable SemVer tags of the form vX.Y.Z.' >&2
+              exit 1
+            fi
+            release=${GITHUB_REF_NAME#v}
+          fi
+
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/ghcr-auth.XXXXXX")
+          export DOCKER_CONFIG
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          immutable="$image:sha-$GITHUB_SHA"
+
+          manifest_digest() {
+            local manifest
+            if manifest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$1" 2>&1); then
+              jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$manifest"
+            elif [[ "$manifest" == *'not found'* || "$manifest" == *'manifest unknown'* ]]; then
+              return 0
+            elif [[ "$1" == "$immutable" && "$manifest" == *'ghcr.io/token?'* &&
+                    ( "$manifest" == *'403 Forbidden'* || "$manifest" == *'401 Unauthorized'* ) ]]; then
+              # The first push may have upload access before the package has pull access.
+              return 0
+            else
+              printf '%s\n' "$manifest" >&2
+              return 1
+            fi
+          }
+
+          digest=$(manifest_digest "$immutable")
+          if [[ -z "$digest" ]]; then
+            docker tag boundary-gate:ci "$immutable"
+            docker push "$immutable"
+            digest=$(manifest_digest "$immutable")
+            test -n "$digest"
+          fi
+          pinned="$image@$digest"
+          printf 'Tested image `%s`\n\nPinned pull `docker pull %s`\n' "$immutable" "$pinned" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ -n "$release" ]]; then
+            alias="$image:$release"
+            current=$(manifest_digest "$alias")
+            if [[ -z "$current" ]]; then
+              docker buildx imagetools create --prefer-index=false --tag "$alias" "$pinned"
+            elif [[ "$current" != "$digest" ]]; then
+              echo "Release $alias already points to $current." >&2
+              exit 1
+            fi
+            test "$(manifest_digest "$alias")" = "$digest"
+            printf '\nRelease tag `%s`\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
+              docker buildx imagetools create --prefer-index=false --tag "$image:latest" "$pinned"
+              test "$(manifest_digest "$image:latest")" = "$digest"
+              printf '\nUpdated `%s`\n' "$image:latest" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
