@@ -1,3 +1,5 @@
+import { readPolicyFile } from "./policy-import.mjs";
+
 const $ = (id) => document.getElementById(id);
 const display = (id, value) => { $(id).textContent = value; };
 const numberFormat = new Intl.NumberFormat("en-US");
@@ -301,10 +303,14 @@ function record(type, result, submittedOrderId) {
   return `${entry.type}. ${classify(result).label}. ${result.reason}.`;
 }
 
-function setPolicy(policy) {
-  activePolicy = policy;
+function fillPolicyDraft(policy) {
   policyForm.elements.allowed_instruments.value = policy.allowed_instruments.join(", ");
   for (const name of numericPolicyFields) policyForm.elements[name].value = policy[name];
+}
+
+function setPolicy(policy) {
+  activePolicy = policy;
+  fillPolicyDraft(policy);
 }
 
 function readPolicy() {
@@ -416,6 +422,18 @@ policyForm.addEventListener("submit", (event) => {
 $("download-policy").addEventListener("click", () => {
   download(serializePolicy(activePolicy), "application/json", "boundary-policy.json");
   feedback("policy-feedback", "Downloaded the active policy.");
+});
+
+$("import-policy").addEventListener("click", () => $("policy-file").click());
+$("policy-file").addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  void act("policy-feedback", async () => {
+    const draft = await readPolicyFile(file);
+    fillPolicyDraft(draft);
+    feedback("policy-feedback", "Imported into the draft. Apply policy to reset the gate and use these limits.");
+  });
 });
 
 $("download-stream").addEventListener("click", () => {

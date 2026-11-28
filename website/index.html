@@ -219,7 +219,12 @@
             </div>
             <p class="field-help">Prices use integer ticks. This build remembers up to <span id="id-limit">16</span> distinct order IDs per epoch.</p>
             <button class="button primary" type="submit" data-engine-control disabled>Apply policy</button>
-            <button class="button secondary" id="download-policy" type="button" data-engine-control disabled>Download active JSON</button>
+            <div class="actions">
+              <button class="button secondary" id="download-policy" type="button" data-engine-control disabled>Download active JSON</button>
+              <button class="button secondary" id="import-policy" type="button" aria-describedby="policy-import-help" data-engine-control disabled>Import JSON</button>
+            </div>
+            <input id="policy-file" type="file" accept=".json,application/json" aria-label="Policy JSON file" data-engine-control disabled hidden>
+            <p class="field-help" id="policy-import-help">JSON up to 16 KiB. Import fills the draft fields. Apply policy resets the gate.</p>
             <p id="policy-feedback" class="feedback" aria-live="polite" hidden></p>
           </form>
         </section>
