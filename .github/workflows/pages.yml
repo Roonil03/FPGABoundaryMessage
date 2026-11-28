@@ -39,11 +39,33 @@ jobs:
       group: github-pages-deploy
       cancel-in-progress: false
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
+      - id: release
+        name: Check that the artifact still represents the publishing branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
+          publish=false
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            if [[ "$GITHUB_REF_NAME" == main ]]; then
+              publish=true
+            else
+              # delivery bootstraps Pages only until main has the workbench.
+              status=$(curl -sS -o /dev/null -w '%{http_code}' \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/website/build.mjs?ref=main")
+              case "$status" in 404) publish=true ;; 200) ;; *) exit 1 ;; esac
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - id: pages
+        if: steps.release.outputs.publish == 'true'
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
