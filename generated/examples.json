@@ -1,0 +1,872 @@
+{
+  "test_key_hex": "667067612d73696d2d746573742d6b6579",
+  "cases": [
+    {
+      "name": "unarmed",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000100000001000000010001010000000a00000000000000",
+          "reason": "UNARMED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "authentication_and_setup_validation",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000036eb5028000100010001000100000001000000f46f539288d71324a768d7749041be0bc815f04a3449d9f37f1ba8454f52b608",
+          "reason": "SETUP_SEQ",
+          "forwarded": false,
+          "expect_state": {
+            "armed": false,
+            "epoch": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010000000000000000004f098e043204445c637a9b16e50430d09c56c1a62f76d5b642619d2c11d41206",
+          "reason": "EPOCH",
+          "forwarded": false,
+          "expect_state": {
+            "armed": false,
+            "epoch": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d52",
+          "reason": "AUTH",
+          "forwarded": false,
+          "expect_state": {
+            "armed": false,
+            "epoch": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000100000001000000010001010000000a00000000000000",
+          "reason": "UNARMED",
+          "forwarded": false
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d52",
+          "reason": "EPOCH",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb502800010001000100020000000000000030e97edcaec5e2668f032df40a6bf12e64181af69b94d6817df8932c2d033b57",
+          "reason": "AUTH",
+          "forwarded": false,
+          "expect_state": {
+            "armed": false,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000001000000",
+          "reason": "UNARMED",
+          "forwarded": false
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb502800010001000100020000000000000030e97edcaec5e2668f032df40a6bf12e64181af69b94d6817df8932c2d033b56",
+          "reason": "RECOVERED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 2,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000200000001000000",
+          "reason": "OK",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "malformed_frames_allow_retransmission",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001",
+          "reason": "FRAME_LENGTH",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb50080004000100010001000000010000",
+          "reason": "FRAME_LENGTH",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000041eb500800040001000100010000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "reason": "FRAME_LENGTH",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016000008000400010001000100000001000000",
+          "reason": "ENCODING",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400000001000100000001000000",
+          "reason": "SCHEMA",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010000000100000001000000",
+          "reason": "SCHEMA",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000000010001000100000001000000",
+          "reason": "TEMPLATE",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5000000400010001000100000001000000",
+          "reason": "BLOCK_LENGTH",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000012eb50080004000100010001000000",
+          "reason": "BLOCK_LENGTH",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000001000000",
+          "reason": "OK",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "sequence_and_recovery",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000000000000",
+          "reason": "STALE_SEQ",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000200000001000000",
+          "reason": "EPOCH",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000001000000",
+          "reason": "OK",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 2
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000001000000",
+          "reason": "DUPLICATE_SEQ",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 2
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000002000000",
+          "reason": "OK",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 3
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000001000000",
+          "reason": "STALE_SEQ",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 3
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000004000000",
+          "reason": "GAP",
+          "forwarded": false,
+          "expect_state": {
+            "armed": false,
+            "epoch": 1,
+            "expected": 3
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000003000000",
+          "reason": "UNARMED",
+          "forwarded": false
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "EPOCH",
+          "forwarded": false,
+          "expect_state": {
+            "armed": false
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb502800010001000100020000000000000030e97edcaec5e2668f032df40a6bf12e64181af69b94d6817df8932c2d033b56",
+          "reason": "RECOVERED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 2,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000200000001000000",
+          "reason": "OK",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "fields_and_limits_consume_sequence",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000100000000000000010001010000000a00000000000000",
+          "reason": "FIELD",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 2,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000200000001000000010000010000000a00000000000000",
+          "reason": "FIELD",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 3,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000300000001000000000001010000000a00000000000000",
+          "reason": "INSTRUMENT",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 4,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000400000001000000010001000000000a00000000000000",
+          "reason": "QUANTITY",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 5,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000500000001000000010001010000000900000000000000",
+          "reason": "PRICE",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 6,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000600000001000000010001e90300000a00000000000000",
+          "reason": "QUANTITY",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 7,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b0002000100010001000000070000000100000001000101000000a186010000000000",
+          "reason": "PRICE",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 8,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b0002000100010001000000080000000100000001000102000000ffffffffffffffff",
+          "reason": "OVERFLOW",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 9,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000900000001000000010001e8030000a086010000000000",
+          "reason": "NOTIONAL",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 10,
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "0000001aeb500c00030001000100010000000a00000000000000",
+          "reason": "FIELD",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 11
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "0000001aeb500c00030001000100010000000b00000001000000",
+          "reason": "UNKNOWN_ID",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 12
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb500800040001000100010000000c000000",
+          "reason": "OK",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 13
+          }
+        }
+      ]
+    },
+    {
+      "name": "kill_survives_recovery_and_clears_on_hard_reset",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "kill"
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000100000001000000010001010000000a00000000000000",
+          "reason": "KILLED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "killed": true,
+            "expected": 2
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "0000001aeb500c00030001000100010000000200000001000000",
+          "reason": "KILLED",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 3
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000016eb5008000400010001000100000003000000",
+          "reason": "OK",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 4
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb502800010001000100020000000000000030e97edcaec5e2668f032df40a6bf12e64181af69b94d6817df8932c2d033b56",
+          "reason": "RECOVERED",
+          "forwarded": false,
+          "expect_state": {
+            "killed": true,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100020000000100000001000000010001010000000a00000000000000",
+          "reason": "KILLED",
+          "forwarded": false,
+          "expect_state": {
+            "expected": 2
+          }
+        },
+        {
+          "op": "reset"
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000100000001000000010001010000000a00000000000000",
+          "reason": "UNARMED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": false,
+            "killed": false,
+            "epoch": 0,
+            "expected": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "orders_and_cancels_preserve_bytes_under_backpressure",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000100000001000000010002010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true,
+          "stall_cycles": 9,
+          "expect_state": {
+            "used_ids": 1,
+            "rate_count": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "0000001aeb500c00030001000100010000000200000001000000",
+          "reason": "OK",
+          "forwarded": true,
+          "stall_cycles": 5,
+          "expect_state": {
+            "used_ids": 1,
+            "rate_count": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000300000001000000010001010000000a00000000000000",
+          "reason": "DUPLICATE_ID",
+          "forwarded": false,
+          "expect_state": {
+            "used_ids": 1,
+            "rate_count": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "0000001aeb500c00030001000100010000000400000001000000",
+          "reason": "OK",
+          "forwarded": true,
+          "expect_state": {
+            "used_ids": 1,
+            "rate_count": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000036eb502800010001000100020000000000000030e97edcaec5e2668f032df40a6bf12e64181af69b94d6817df8932c2d033b56",
+          "reason": "RECOVERED",
+          "forwarded": false,
+          "expect_state": {
+            "used_ids": 0,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100020000000100000001000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true,
+          "expect_state": {
+            "used_ids": 1,
+            "rate_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "rate_window",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000100000001000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000200000002000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000300000003000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000400000004000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000500000005000000010001010000000a00000000000000",
+          "reason": "RATE",
+          "forwarded": false,
+          "expect_state": {
+            "used_ids": 4,
+            "rate_count": 4
+          }
+        },
+        {
+          "op": "window_tick"
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000600000005000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true,
+          "expect_state": {
+            "used_ids": 5,
+            "rate_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "id_capacity_has_no_eviction",
+      "steps": [
+        {
+          "op": "frame",
+          "hex": "00000036eb50280001000100010001000000000000007819321c4d547f5fe5bed19c6c779e172076c7f02667751020889df82dbb1d53",
+          "reason": "SETUP_ACCEPTED",
+          "forwarded": false,
+          "expect_state": {
+            "armed": true,
+            "epoch": 1,
+            "expected": 1
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000100000001000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000200000002000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000300000003000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000400000004000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "window_tick"
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000500000005000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000600000006000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000700000007000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000800000008000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "window_tick"
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000900000009000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000a0000000a000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000b0000000b000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000c0000000c000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "window_tick"
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000d0000000d000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000e0000000e000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000000f0000000f000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000001000000010000000010001010000000a00000000000000",
+          "reason": "OK",
+          "forwarded": true
+        },
+        {
+          "op": "window_tick"
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000001100000011000000010001010000000a00000000000000",
+          "reason": "CAPACITY",
+          "forwarded": false,
+          "expect_state": {
+            "used_ids": 16,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "00000029eb501b00020001000100010000001200000001000000010001010000000a00000000000000",
+          "reason": "DUPLICATE_ID",
+          "forwarded": false,
+          "expect_state": {
+            "used_ids": 16,
+            "rate_count": 0
+          }
+        },
+        {
+          "op": "frame",
+          "hex": "0000001aeb500c00030001000100010000001300000001000000",
+          "reason": "OK",
+          "forwarded": true,
+          "expect_state": {
+            "used_ids": 16,
+            "rate_count": 0
+          }
+        }
+      ]
+    }
+  ]
+}
