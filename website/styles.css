@@ -401,10 +401,10 @@ h1 {
 }
 .result-empty strong { display: flex; align-items: center; gap: .6rem; color: var(--light); font: 600 .9rem/1.3 var(--mono); }
 .result-empty strong::before { inline-size: .52rem; block-size: .52rem; border: 1px solid var(--light-muted); content: ""; }
-.result-content { display: grid; gap: .72rem; padding-block-start: .7rem; }
+.result-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: .72rem; padding-block-start: .7rem; }
 .result-decision {
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(0, 1fr);
   align-items: baseline;
   gap: .22rem .65rem;
   padding: .62rem .68rem;
@@ -420,7 +420,11 @@ h1 {
   letter-spacing: -.035em;
 }
 .result-decision[data-result="rejected"] .disposition { color: var(--red-light); }
-.result-decision code { color: var(--light); font-size: .75rem; overflow-wrap: anywhere; text-align: end; }
+.result-decision code { color: var(--light); font-size: .75rem; overflow-wrap: anywhere; text-align: start; }
+@container (min-width: 24rem) {
+  .result-decision { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .result-decision code { text-align: end; }
+}
 #result-explanation { grid-column: 1 / -1; color: var(--light-muted); font-size: .78rem; }
 .readouts {
   display: grid;

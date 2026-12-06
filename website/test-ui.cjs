@@ -4,6 +4,35 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 
+const layoutWidths = [320, 360, 480, 481, 512, 687, 688, 689, 690, 768, 831, 832, 848, 849, 850, 1024, 1088, 1089, 1280, 1440];
+
+async function checkPageWidth(page) {
+  const size = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
+  if (size.document <= size.viewport) return;
+  const offenders = await page.locator("body *").evaluateAll(elements => elements.filter(element => {
+    const rect = element.getBoundingClientRect();
+    return element.checkVisibility() && rect.width && (rect.left < 0 || rect.right > innerWidth);
+  }).slice(0, 15).map(element => {
+    const rect = element.getBoundingClientRect();
+    const selector = element.tagName.toLowerCase() + (element.id ? `#${element.id}` : "")
+      + [...element.classList].map(name => `.${name}`).join("");
+    return `${selector}: left=${rect.left.toFixed(1)}, right=${rect.right.toFixed(1)}, width=${rect.width.toFixed(1)}`;
+  }));
+  assert.fail(`Page overflows at ${size.viewport}px (document width ${size.document}px). Visible elements beyond viewport:\n${offenders.join("\n")}`);
+}
+
+async function checkResultWidths(page) {
+  const viewport = page.viewportSize();
+  try {
+    for (const width of layoutWidths) {
+      await page.setViewportSize({ width, height: 1000 });
+      await checkPageWidth(page);
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function checkNumericFieldFit(page) {
   const viewport = page.viewportSize();
   const fields = page.locator('input[inputmode="numeric"]');
@@ -20,7 +49,7 @@ async function checkNumericFieldFit(page) {
       const length = await field.getAttribute("maxlength");
       await field.fill({ 5: "65535", 10: "4294967295", 20: "18446744073709551615" }[length]);
     }
-    for (const width of [320, 360, 480, 481, 512, 687, 688, 689, 690, 768, 831, 832, 848, 849, 850, 1024, 1088, 1089, 1280, 1440]) {
+    for (const width of layoutWidths) {
       await page.setViewportSize({ width, height: 1000 });
       const measurements = await fields.evaluateAll(elements => {
         const context = document.createElement("canvas").getContext("2d");
@@ -38,7 +67,7 @@ async function checkNumericFieldFit(page) {
       for (const { field, text, available } of measurements) {
         assert(available >= text + 2, `${field} clips its maximum value at ${width}px: ${available.toFixed(1)}px available for ${text.toFixed(1)}px of text`);
       }
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Page overflows at ${width}px`);
+      await checkPageWidth(page);
     }
   } finally {
     await fields.evaluateAll((elements, values) => elements.forEach((element, i) => { element.value = values[i]; }), draft);
@@ -63,7 +92,7 @@ async function checkStartupFailure(browser, base) {
     assert.match(await page.locator("#startup-error").innerText(), /Unable to load the WebAssembly gate\. Reload the page to try again\./);
     assert(await page.locator("[data-engine-control]").evaluateAll(elements => elements.every(element => element.disabled)));
     assert(await page.getByRole("button", { name: "Download input stream" }).isDisabled());
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await checkPageWidth(page);
   } finally {
     await page.close();
   }
@@ -140,12 +169,18 @@ async function main() {
     await button("Send frame").click();
     await page.getByText("Forwarded", { exact: true }).first().waitFor();
     assert.equal(await page.locator("#result-input-hex").innerText(), await page.locator("#result-output-hex").innerText());
+    await checkResultWidths(page);
     const download = page.waitForEvent("download");
     await button("Download input stream").click();
     const input = await fs.readFile(await (await download).path());
     assert.equal(input.readUInt32BE(0), 54);
     assert.equal(input.readUInt32BE(58), 41);
     assert.equal(input.length, 103);
+    await page.locator('#message-form [name="sequence"]').fill("1");
+    await button("Send frame").click();
+    await page.waitForFunction(() => document.getElementById("result-reason").textContent.startsWith("DUPLICATE_SEQ"));
+    assert.equal(await page.locator("#session-status").innerText(), "Armed");
+    await checkResultWidths(page);
     await button("Assert kill").click();
     await button("Send frame").click();
     await page.waitForFunction(() => document.getElementById("result-reason").textContent.startsWith("KILLED"));
@@ -179,7 +214,7 @@ async function main() {
     assert(await page.getByLabel("Order ID", { exact: true }).isHidden());
     await button("Send frame").click();
     assert.equal(await page.locator("#result-disposition").textContent(), "Consumed");
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
+    await checkPageWidth(page);
     assert.deepEqual(errors, []);
     await checkStartupFailure(browser, base);
     await require("./test-launch.cjs")(browser, base);
