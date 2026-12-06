@@ -4,6 +4,71 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 
+async function checkNumericFieldFit(page) {
+  const viewport = page.viewportSize();
+  const fields = page.locator('input[inputmode="numeric"]');
+  const draft = await fields.evaluateAll(elements => elements.map(element => element.value));
+  const timing = page.locator("#message-form details.options");
+  const timingOpen = await timing.evaluate(element => element.open);
+  const gate = await page.locator("#gate-state").innerText();
+  const session = await page.locator("#session-status").innerText();
+  const ledger = await page.locator("#ledger-count").innerText();
+  try {
+    await timing.evaluate(element => { element.open = true; });
+    for (let i = 0; i < await fields.count(); i++) {
+      const field = fields.nth(i);
+      const length = await field.getAttribute("maxlength");
+      await field.fill({ 5: "65535", 10: "4294967295", 20: "18446744073709551615" }[length]);
+    }
+    for (const width of [320, 360, 480, 481, 512, 687, 688, 689, 690, 768, 831, 832, 848, 849, 850, 1024, 1088, 1089, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const measurements = await fields.evaluateAll(elements => {
+        const context = document.createElement("canvas").getContext("2d");
+        return elements.filter(element => element.checkVisibility()).map(element => {
+          const style = getComputedStyle(element);
+          context.font = style.font;
+          return {
+            field: `${element.form.id}.${element.name}`,
+            text: context.measureText(element.value).width,
+            available: element.getBoundingClientRect().width - parseFloat(style.paddingLeft)
+              - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth),
+          };
+        });
+      });
+      for (const { field, text, available } of measurements) {
+        assert(available >= text + 2, `${field} clips its maximum value at ${width}px: ${available.toFixed(1)}px available for ${text.toFixed(1)}px of text`);
+      }
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Page overflows at ${width}px`);
+    }
+  } finally {
+    await fields.evaluateAll((elements, values) => elements.forEach((element, i) => { element.value = values[i]; }), draft);
+    await timing.evaluate((element, open) => { element.open = open; }, timingOpen);
+    await page.setViewportSize(viewport);
+  }
+  assert.deepEqual(await fields.evaluateAll(elements => elements.map(element => element.value)), draft);
+  assert.equal(await page.locator("#gate-state").innerText(), gate);
+  assert.equal(await page.locator("#session-status").innerText(), session);
+  assert.equal(await page.locator("#ledger-count").innerText(), ledger);
+}
+
+async function checkStartupFailure(browser, base) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 780 } });
+  try {
+    await page.route(/\/gate\.mjs(?:\?|$)/, route => route.fulfill({ status: 503, contentType: "text/javascript", body: "" }));
+    await page.goto(base);
+    await page.locator('#session-status[data-state="error"]').waitFor();
+    assert.equal(await page.locator("#session-status").textContent(), "Unavailable");
+    assert.equal(await page.locator("#engine-status").textContent(), "Gate unavailable");
+    assert.equal(await page.locator("#gate-state").getAttribute("aria-busy"), null);
+    assert.match(await page.locator("#startup-error").innerText(), /Unable to load the WebAssembly gate\. Reload the page to try again\./);
+    assert(await page.locator("[data-engine-control]").evaluateAll(elements => elements.every(element => element.disabled)));
+    assert(await page.getByRole("button", { name: "Download input stream" }).isDisabled());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   const dist = path.resolve(__dirname, "dist");
   const prefix = "/FPGABoundaryMessage/";
@@ -71,6 +136,7 @@ async function main() {
     });
     await page.locator('#policy-feedback[data-kind="error"]').waitFor();
     assert.equal(await page.getByLabel("Max price", { exact: true }).inputValue(), large);
+    await checkNumericFieldFit(page);
     await button("Send frame").click();
     await page.getByText("Forwarded", { exact: true }).first().waitFor();
     assert.equal(await page.locator("#result-input-hex").innerText(), await page.locator("#result-output-hex").innerText());
@@ -115,7 +181,8 @@ async function main() {
     assert.equal(await page.locator("#result-disposition").textContent(), "Consumed");
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
     assert.deepEqual(errors, []);
-    console.log("Workbench passed the browser checks at desktop and mobile widths.");
+    await checkStartupFailure(browser, base);
+    console.log("Workbench passed browser checks, numeric field fit at 20 widths, and startup failure handling.");
   } finally {
     await browser?.close();
     server.close();
