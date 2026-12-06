@@ -4,7 +4,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 
-const layoutWidths = [320, 360, 480, 481, 512, 687, 688, 689, 690, 768, 831, 832, 848, 849, 850, 1024, 1088, 1089, 1280, 1440];
+const layoutWidths = [320, 360, 480, 481, 512, 687, 688, 689, 690, 768, 831, 832, 847, 848, 849, 850, 863, 864, 865, 1024, 1088, 1089, 1280, 1440];
 
 async function checkPageWidth(page) {
   const size = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
@@ -21,7 +21,7 @@ async function checkPageWidth(page) {
   assert.fail(`Page overflows at ${size.viewport}px (document width ${size.document}px). Visible elements beyond viewport:\n${offenders.join("\n")}`);
 }
 
-async function checkResultWidths(page) {
+async function checkResponsiveWidths(page) {
   const viewport = page.viewportSize();
   try {
     for (const width of layoutWidths) {
@@ -92,7 +92,7 @@ async function checkStartupFailure(browser, base) {
     assert.match(await page.locator("#startup-error").innerText(), /Unable to load the WebAssembly gate\. Reload the page to try again\./);
     assert(await page.locator("[data-engine-control]").evaluateAll(elements => elements.every(element => element.disabled)));
     assert(await page.getByRole("button", { name: "Download input stream" }).isDisabled());
-    await checkPageWidth(page);
+    await checkResponsiveWidths(page);
   } finally {
     await page.close();
   }
@@ -133,6 +133,7 @@ async function main() {
     try {
       await page.locator('#gate-state[aria-busy="true"]').waitFor();
       assert(await page.getByRole("button", { name: "Open session" }).isDisabled());
+      await checkResponsiveWidths(page);
     } finally {
       allowGate();
     }
@@ -169,7 +170,7 @@ async function main() {
     await button("Send frame").click();
     await page.getByText("Forwarded", { exact: true }).first().waitFor();
     assert.equal(await page.locator("#result-input-hex").innerText(), await page.locator("#result-output-hex").innerText());
-    await checkResultWidths(page);
+    await checkResponsiveWidths(page);
     const download = page.waitForEvent("download");
     await button("Download input stream").click();
     const input = await fs.readFile(await (await download).path());
@@ -180,7 +181,7 @@ async function main() {
     await button("Send frame").click();
     await page.waitForFunction(() => document.getElementById("result-reason").textContent.startsWith("DUPLICATE_SEQ"));
     assert.equal(await page.locator("#session-status").innerText(), "Armed");
-    await checkResultWidths(page);
+    await checkResponsiveWidths(page);
     await button("Assert kill").click();
     await button("Send frame").click();
     await page.waitForFunction(() => document.getElementById("result-reason").textContent.startsWith("KILLED"));
@@ -197,12 +198,22 @@ async function main() {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 320, height: 780 });
     const navigation = page.getByRole("navigation", { name: "Workbench sections" });
-    for (const [name, id] of [["Gate", "session"], ["Compose", "compose"], ["Result", "decision"],
-      ["Ledger", "ledger"], ["Policy", "policy"], ["Source", "source"]]) {
-      await navigation.getByRole("link", { name, exact: true }).click();
-      assert.equal(new URL(page.url()).hash, `#${id}`);
-      assert.equal(await page.evaluate(() => document.activeElement.id), id);
+    for (const width of [320, 848, 864]) {
+      await page.setViewportSize({ width, height: 780 });
+      for (const [name, id] of [["Gate", "session"], ["Compose", "compose"], ["Result", "decision"],
+        ["Ledger", "ledger"], ["Policy", "policy"], ["Source", "source"]]) {
+        await navigation.getByRole("link", { name, exact: true }).click();
+        assert.equal(new URL(page.url()).hash, `#${id}`);
+        assert.equal(await page.evaluate(() => document.activeElement.id), id);
+        const visible = await page.evaluate(id => {
+          const header = document.querySelector(".site-header");
+          return getComputedStyle(header).position !== "sticky"
+            || document.getElementById(id).getBoundingClientRect().top >= header.getBoundingClientRect().bottom;
+        }, id);
+        assert(visible, `${name} focus target is hidden under the sticky header at ${width}px`);
+      }
     }
+    await page.setViewportSize({ width: 320, height: 780 });
     await navigation.getByRole("link", { name: "Gate", exact: true }).click();
     await button("Open session").click();
     const frameType = page.getByLabel("Frame type");
@@ -218,7 +229,7 @@ async function main() {
     assert.deepEqual(errors, []);
     await checkStartupFailure(browser, base);
     await require("./test-launch.cjs")(browser, base);
-    console.log("Workbench passed browser checks, numeric field fit at 20 widths, and startup failure handling.");
+    console.log(`Workbench passed browser checks, numeric field fit at ${layoutWidths.length} widths, and startup failure handling.`);
   } finally {
     await browser?.close();
     server.close();
