@@ -450,6 +450,8 @@ $("download-stream").addEventListener("click", () => {
 });
 
 async function initialize() {
+  const gateState = $("gate-state");
+  gateState.setAttribute("aria-busy", "true");
   try {
     const module = await import("./engine.mjs");
     bounds = module.POLICY_BOUNDS;
@@ -469,6 +471,8 @@ async function initialize() {
     $("engine-status").dataset.state = "error";
     display("engine-status", "Gate unavailable");
     feedback("startup-error", `Unable to load the WebAssembly gate. Reload the page to try again. ${error.message}`, "error");
+  } finally {
+    gateState.removeAttribute("aria-busy");
   }
 }
 
