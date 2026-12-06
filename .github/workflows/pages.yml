@@ -32,9 +32,9 @@ jobs:
         run: |
           npm test --prefix website
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        if: github.event_name != 'pull_request'
         with:
           path: website/dist
+          retention-days: 7
   deploy:
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/delivery')
     needs: build
