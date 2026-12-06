@@ -3,9 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Configure the risk policy and send synthetic order-entry frames through the FPGA boundary gate compiled to WebAssembly.">
+  <meta name="description" content="Set pre-trade limits, send order-entry frames and inspect decisions, timing and bytes from a SystemVerilog gate running in your browser.">
+  <link rel="canonical" href="https://roonil03.github.io/FPGABoundaryMessage/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Boundary FPGA">
+  <meta property="og:title" content="Order-entry gate workbench | Boundary FPGA">
+  <meta property="og:description" content="Configure the gate, send a frame and inspect the exact bytes and cycles behind its decision.">
+  <meta property="og:url" content="https://roonil03.github.io/FPGABoundaryMessage/">
+  <meta property="og:image" content="https://roonil03.github.io/FPGABoundaryMessage/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Boundary FPGA order-entry workbench with its green wireframe terrain illustration.">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"Organization","name":"Boundary FPGA","url":"https://roonil03.github.io/FPGABoundaryMessage/"}
+  </script>
   <meta name="theme-color" content="#131e34">
-  <title>Gate workbench | Boundary FPGA</title>
+  <title>Order-entry gate workbench | Boundary FPGA</title>
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./workbench.mjs"></script>
 </head>
@@ -235,11 +249,10 @@
         <div><h2 id="source-title">Source files</h2><p>Inspect the gate, wire profile and tools packaged with this build.</p></div>
         <a class="button secondary source-archive" href="./boundary-source.tar.gz" download>Download source archive</a>
       </div>
-      <p id="source-feedback" class="feedback" aria-live="polite">Loading source index…</p>
-      <ul id="featured-sources" class="featured-sources" hidden></ul>
-      <details class="options all-sources" id="all-sources" hidden>
-        <summary>Browse all source files <span id="source-count"></span></summary>
-        <ul id="source-files" class="source-files"></ul>
+      <ul id="featured-sources" class="featured-sources"><!-- featured-files --></ul>
+      <details class="options all-sources" id="all-sources">
+        <summary>Browse all source files <span id="source-count"><!-- file-count --></span></summary>
+        <ul id="source-files" class="source-files"><!-- all-files --></ul>
       </details>
     </section>
     <footer>Boundary FPGA <span aria-hidden="true">/</span> Order-entry test bench</footer>

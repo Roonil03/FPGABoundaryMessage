@@ -1,6 +1,11 @@
 {
   "name": "boundary-workbench-checks",
   "private": true,
-  "scripts": { "test": "node test-ui.cjs" },
-  "devDependencies": { "playwright-core": "1.62.1" }
+  "scripts": {
+    "test": "node test-ui.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.62.1"
+  }
 }

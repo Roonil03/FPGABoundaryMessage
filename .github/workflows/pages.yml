@@ -19,6 +19,7 @@ jobs:
           persist-credentials: false
       - name: Build and verify the static workbench
         run: |
+          npm ci --prefix website --ignore-scripts
           docker run --rm -v "$PWD:/project" -w /project ubuntu:24.04 bash -euc '
             apt-get update -qq
             apt-get install -y --no-install-recommends git ca-certificates nodejs g++ yosys yosys-dev emscripten
@@ -29,7 +30,6 @@ jobs:
           '
       - name: Test interactions and downloads in Chrome
         run: |
-          npm ci --prefix website --ignore-scripts
           npm test --prefix website
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: github.event_name != 'pull_request'

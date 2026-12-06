@@ -449,45 +449,6 @@ $("download-stream").addEventListener("click", () => {
   download(bytes, "application/octet-stream", `boundary-epoch-${stream.epoch}.bin`);
 });
 
-function sourceLink(path, label) {
-  const link = document.createElement("a");
-  link.href = `./source/${path.split("/").map(encodeURIComponent).join("/")}`;
-  link.download = path.split("/").at(-1);
-  link.textContent = label ?? path;
-  if (label) link.append(ledgerCell("code", "", path));
-  const item = document.createElement("li");
-  item.append(link);
-  return item;
-}
-
-async function loadSources() {
-  try {
-    const response = await fetch("./source/index.json");
-    if (!response.ok) throw new Error(`Source index HTTP ${response.status}`);
-    const manifest = await response.json();
-    if (!Array.isArray(manifest)) throw new Error("Invalid source index");
-    const paths = Array.from(new Set(manifest.filter((path) => typeof path === "string" &&
-      !path.includes("\\") && path.split("/").every((part) => part && part !== "." && part !== ".."))));
-    if (!paths.length) throw new Error("Empty source index");
-    const featured = [
-      ["rtl/boundary_gate.sv", "SystemVerilog gate"],
-      ["schema/order-entry.xml", "Wire schema"],
-      ["policy/default.json", "Default policy"],
-      ["docs/native.md", "Native filter integration"],
-      ["docs/container.md", "Container quickstart"],
-    ];
-    const featuredLinks = featured.filter(([path]) => paths.includes(path)).map(([path, label]) => sourceLink(path, label));
-    $("featured-sources").replaceChildren(...featuredLinks);
-    $("featured-sources").hidden = !featuredLinks.length;
-    $("source-files").replaceChildren(...paths.map((path) => sourceLink(path)));
-    $("all-sources").hidden = false;
-    display("source-count", `${formatCount(paths.length)} files`);
-    feedback("source-feedback");
-  } catch {
-    feedback("source-feedback", "The source index could not be loaded. Reload the page to try again.", "error");
-  }
-}
-
 async function initialize() {
   try {
     const module = await import("./engine.mjs");
@@ -511,5 +472,5 @@ async function initialize() {
   }
 }
 
-void loadSources();
+
 void initialize();
