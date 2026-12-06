@@ -202,7 +202,7 @@ h1 {
   padding-block-start: .18rem;
 }
 .session-status[data-state="armed"] { color: var(--green); }
-.session-status[data-state="killed"] { color: var(--red); }
+.session-status:is([data-state="killed"], [data-state="error"]) { color: var(--red); }
 .gate-state {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -279,8 +279,12 @@ h1 {
 .signal-node[data-signal="reject"] .signal-detail { color: var(--red); font-weight: 650; }
 
 .stack { display: grid; align-content: start; gap: .78rem; min-inline-size: 0; }
-.field-grid, .policy-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem .78rem; }
+.field-grid, .policy-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem .78rem; }
 #compose { container-type: inline-size; }
+/* Keep ten-digit fields readable when the composer shares a narrow workspace. */
+@container (min-width: 16rem) {
+  #structured-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @container (min-width: 24rem) {
   #structured-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -482,7 +486,8 @@ h1 {
 }
 
 .policy-panel { grid-column: 1 / -1; }
-.policy-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Each price/notional field must show a complete 64-bit decimal value. */
+.policy-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .policy-instruments { grid-column: 1 / -1; }
 .policy-panel form { max-inline-size: 54rem; }
 .source-panel { margin-block-start: clamp(.8rem, 1.7vw, 1.4rem); }
@@ -550,7 +555,6 @@ footer span { margin-inline: .2rem; color: var(--green); }
   .intro-inner { grid-template-columns: minmax(0, 1fr) minmax(8rem, .6fr); min-block-size: 0; }
   .message-grid { grid-template-columns: minmax(0, 1fr); }
   .signal-node { grid-template-columns: auto 1fr; }
-  .policy-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 30rem) {
@@ -572,7 +576,6 @@ footer span { margin-inline: .2rem; color: var(--green); }
   .result-decision code { text-align: start; }
   .ledger-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .ledger-reason { grid-column: 2 / -1; grid-row: 2; }
-  .policy-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (forced-colors: active) {

@@ -470,6 +470,8 @@ async function initialize() {
   } catch (error) {
     $("engine-status").dataset.state = "error";
     display("engine-status", "Gate unavailable");
+    $("session-status").dataset.state = "error";
+    display("session-status", "Unavailable");
     feedback("startup-error", `Unable to load the WebAssembly gate. Reload the page to try again. ${error.message}`, "error");
   } finally {
     gateState.removeAttribute("aria-busy");
