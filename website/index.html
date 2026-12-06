@@ -12,13 +12,16 @@
 <body>
   <a class="skip-link" href="#main">Skip to workbench</a>
   <header class="site-header">
-    <div class="header-inner">
+    <div class="header-inner shell">
       <a class="brand" href="#main" aria-label="Boundary FPGA workbench">
-        <span class="chip" aria-hidden="true"><span></span></span>
+        <span class="chip" aria-hidden="true"></span>
         <span>Boundary<span class="brand-divider"> / </span><span class="brand-suffix">FPGA</span></span>
       </a>
       <nav aria-label="Workbench sections">
-        <a href="#compose">Messages</a>
+        <a href="#session">Gate</a>
+        <a href="#compose">Compose</a>
+        <a href="#decision">Result</a>
+        <a href="#ledger">Ledger</a>
         <a href="#policy">Policy</a>
         <a href="#source">Source</a>
       </nav>
@@ -26,223 +29,227 @@
     </div>
   </header>
 
-  <main id="main" class="shell" tabindex="-1">
-    <noscript><p class="startup-error">Enable JavaScript to load and operate the FPGA gate.</p></noscript>
+  <main id="main" tabindex="-1">
     <section class="intro" aria-labelledby="title">
-      <div>
-        <p class="eyebrow">RTL order-entry gate</p>
-        <h1 id="title">Gate workbench<span>.</span></h1>
-        <p class="intro-copy">Configure the risk limits and send synthetic orders through the SystemVerilog gate running in WebAssembly.</p>
+      <div class="intro-inner shell">
+        <div>
+          <p class="eyebrow">Synthetic order entry</p>
+          <h1 id="title">Gate workbench</h1>
+          <p class="intro-copy">Set pre-trade limits and send sample frames through the SystemVerilog gate. The gate runs in your browser via WebAssembly.</p>
+        </div>
+        <img class="intro-terrain" src="./terrain.svg" width="780" height="260" alt="">
       </div>
-      <span class="runtime-label"><span aria-hidden="true"></span> Browser-local execution</span>
     </section>
-    <p id="startup-error" class="startup-error" role="alert" hidden></p>
+    <div class="shell workbench-shell">
+      <noscript><p class="startup-error">Enable JavaScript to load and operate the FPGA gate.</p></noscript>
+      <p id="startup-error" class="startup-error" role="alert" hidden></p>
 
-    <div class="workbench">
-      <section id="session" class="control-panel" aria-labelledby="session-title" tabindex="-1">
-        <div class="control-heading">
-          <h2 id="session-title">Gate state</h2>
-          <span class="session-status" id="session-status" data-state="closed">Closed</span>
-        </div>
-        <dl class="gate-state" aria-label="Live FPGA state">
-          <div><dt>Epoch</dt><dd id="state-epoch">—</dd></div>
-          <div><dt>Next sequence</dt><dd id="state-sequence">—</dd></div>
-          <div><dt>Window orders</dt><dd id="state-rate">—</dd></div>
-          <div><dt>Remembered IDs</dt><dd id="state-ids">—</dd></div>
-        </dl>
-        <form id="session-form" class="stack session-form" novalidate>
-          <label class="field">Setup epoch<input name="epoch" type="text" inputmode="numeric" value="1" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
-          <button class="button primary" type="submit" data-engine-control disabled>Open session</button>
-          <details class="options">
-            <summary>Authentication options</summary>
-            <label class="check-field"><input name="invalidMac" type="checkbox" data-engine-control disabled> Use an invalid HMAC tag</label>
-          </details>
-        </form>
-        <div class="hardware-actions">
-          <button class="button dark-outline" id="advance-window" type="button" data-engine-control disabled>New window</button>
-          <button class="button dark-outline" id="reset" type="button" data-engine-control disabled>Hard reset</button>
-          <button class="button kill" id="kill" type="button" data-engine-control disabled>Assert kill</button>
-        </div>
-        <p id="control-feedback" class="feedback" aria-live="polite" hidden></p>
-      </section>
-      <div class="workspace">
-        <section class="signal-panel" aria-labelledby="signal-title">
-          <div class="signal-header">
-            <div>
-              <p class="eyebrow">Live signal path</p>
-              <h2 id="signal-title">Boundary gate</h2>
-            </div>
-            <span class="path-meta" id="path-meta">Awaiting input</span>
+      <div class="workbench">
+        <section id="session" class="control-panel" aria-labelledby="session-title" tabindex="-1">
+          <div class="control-heading">
+            <h2 id="session-title">Gate state</h2>
+            <span class="session-status" id="session-status" data-state="waiting">Waiting</span>
           </div>
-          <ol class="signal-path" aria-label="Frame decision stages">
-            <li class="signal-node" id="path-ingress" data-signal="idle">
-              <span class="signal-index">RX</span>
-              <strong>Ingress</strong>
-              <span class="signal-detail" id="detail-ingress">SOFH + SBE</span>
-            </li>
-            <li class="signal-node" id="path-session" data-signal="idle">
-              <span class="signal-index">AUTH</span>
-              <strong>Session</strong>
-              <span class="signal-detail" id="detail-session">Epoch + sequence</span>
-            </li>
-            <li class="signal-node" id="path-risk" data-signal="idle">
-              <span class="signal-index">RISK</span>
-              <strong>Policy</strong>
-              <span class="signal-detail" id="detail-risk">Pre-trade checks</span>
-            </li>
-            <li class="signal-node" id="path-egress" data-signal="idle">
-              <span class="signal-index">TX</span>
-              <strong>Egress</strong>
-              <span class="signal-detail" id="detail-egress">Receiver output</span>
-            </li>
-          </ol>
+          <dl class="gate-state" id="gate-state" aria-label="Live FPGA state">
+            <div><dt>Epoch</dt><dd id="state-epoch">—</dd></div>
+            <div><dt>Next sequence</dt><dd id="state-sequence">—</dd></div>
+            <div><dt>Window orders</dt><dd id="state-rate">—</dd></div>
+            <div><dt>Remembered IDs</dt><dd id="state-ids">—</dd></div>
+          </dl>
+          <form id="session-form" class="stack session-form" novalidate>
+            <label class="field">Setup epoch<input name="epoch" type="text" inputmode="numeric" value="1" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+            <button class="button primary" type="submit" data-engine-control disabled>Open session</button>
+            <details class="options">
+              <summary>Authentication options</summary>
+              <label class="check-field"><input name="invalidMac" type="checkbox" data-engine-control disabled> Use an invalid HMAC tag</label>
+            </details>
+          </form>
+          <div class="hardware-actions">
+            <button class="button secondary" id="advance-window" type="button" data-engine-control disabled>New window</button>
+            <button class="button secondary" id="reset" type="button" data-engine-control disabled>Hard reset</button>
+            <button class="button kill" id="kill" type="button" data-engine-control disabled>Assert kill</button>
+          </div>
+          <p id="control-feedback" class="feedback" aria-live="polite" hidden></p>
         </section>
-
-        <div class="message-grid">
-          <section id="compose" class="panel" aria-labelledby="compose-title">
-            <div class="panel-header">
+        <div class="workspace">
+          <section class="signal-panel" aria-labelledby="signal-title">
+            <div class="signal-header">
               <div>
-                <h2 id="compose-title">Message composer</h2>
-                <p><a href="#session">Open a session</a>, then submit a frame.</p>
+                <h2 id="signal-title">Live signal path</h2>
               </div>
+              <span class="path-meta" id="path-meta">Awaiting input</span>
             </div>
-            <form id="message-form" class="stack" novalidate>
-              <label class="field">Frame type
-                <select name="type" id="frame-type" aria-controls="structured-fields raw-fields" data-engine-control disabled>
-                  <option value="newOrder">New order</option>
-                  <option value="cancel">Cancel</option>
-                  <option value="heartbeat">Heartbeat</option>
-                  <option value="raw">Raw hex frame</option>
-                </select>
-              </label>
-              <div id="structured-fields" class="field-grid">
-                <label class="field">Epoch<input name="epoch" type="text" inputmode="numeric" value="1" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
-                <label class="field">Sequence<input name="sequence" type="text" inputmode="numeric" value="1" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
-                <label id="order-id-field" class="field">Order ID<input name="orderId" type="text" inputmode="numeric" value="1" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
-                <label class="field" data-new-order>Instrument<input name="instrument" type="text" inputmode="numeric" value="1" maxlength="5" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
-                <label class="field" data-new-order>Side<select name="side" data-engine-control disabled><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
-                <label class="field" data-new-order>Quantity<input name="quantity" type="text" inputmode="numeric" value="10" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
-                <label class="field span-two" data-new-order>Price in ticks<input name="price" type="text" inputmode="numeric" value="100" maxlength="20" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+            <ol class="signal-path" aria-label="Frame decision stages">
+              <li class="signal-node" id="path-ingress" data-signal="idle">
+                <span class="signal-index">RX</span>
+                <strong>Ingress</strong>
+                <span class="signal-detail" id="detail-ingress">SOFH + SBE</span>
+              </li>
+              <li class="signal-node" id="path-session" data-signal="idle">
+                <span class="signal-index">AUTH</span>
+                <strong>Session</strong>
+                <span class="signal-detail" id="detail-session">Epoch + sequence</span>
+              </li>
+              <li class="signal-node" id="path-risk" data-signal="idle">
+                <span class="signal-index">RISK</span>
+                <strong>Policy</strong>
+                <span class="signal-detail" id="detail-risk">Pre-trade checks</span>
+              </li>
+              <li class="signal-node" id="path-egress" data-signal="idle">
+                <span class="signal-index">TX</span>
+                <strong>Egress</strong>
+                <span class="signal-detail" id="detail-egress">Receiver output</span>
+              </li>
+            </ol>
+          </section>
+
+          <div class="message-grid">
+            <section id="compose" class="panel" aria-labelledby="compose-title" tabindex="-1">
+              <div class="panel-header">
+                <div>
+                  <h2 id="compose-title">Message composer</h2>
+                  <p><a href="#session">Open a session</a>, then submit a frame.</p>
+                </div>
               </div>
-              <div id="raw-fields" hidden>
-                <label class="field">Frame bytes<textarea name="hex" rows="5" aria-describedby="raw-help" placeholder="00 00 00 16 EB 50 …" autocapitalize="off" spellcheck="false" data-engine-control disabled></textarea></label>
-                <p class="field-help" id="raw-help">Paste hexadecimal bytes. Whitespace between bytes is allowed.</p>
+              <form id="message-form" class="stack" novalidate>
+                <label class="field">Frame type
+                  <select name="type" id="frame-type" aria-controls="structured-fields raw-fields" data-engine-control disabled>
+                    <option value="newOrder">New order</option>
+                    <option value="cancel">Cancel</option>
+                    <option value="heartbeat">Heartbeat</option>
+                    <option value="raw">Raw hex frame</option>
+                  </select>
+                </label>
+                <div id="structured-fields" class="field-grid">
+                  <label class="field">Epoch<input name="epoch" type="text" inputmode="numeric" value="1" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+                  <label class="field">Sequence<input name="sequence" type="text" inputmode="numeric" value="1" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+                  <label id="order-id-field" class="field">Order ID<input name="orderId" type="text" inputmode="numeric" value="1" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+                  <label class="field" data-new-order>Instrument<input name="instrument" type="text" inputmode="numeric" value="1" maxlength="5" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+                  <label class="field" data-new-order>Side<select name="side" data-engine-control disabled><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
+                  <label class="field" data-new-order>Quantity<input name="quantity" type="text" inputmode="numeric" value="10" maxlength="10" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+                  <label class="field span-two" data-new-order>Price in ticks<input name="price" type="text" inputmode="numeric" value="100" maxlength="20" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+                </div>
+                <div id="raw-fields" hidden>
+                  <label class="field">Frame bytes<textarea name="hex" rows="5" aria-describedby="raw-help" placeholder="00 00 00 16 EB 50 …" autocapitalize="off" spellcheck="false" data-engine-control disabled></textarea></label>
+                  <p class="field-help" id="raw-help">Paste hexadecimal bytes. Whitespace between bytes is allowed.</p>
+                </div>
+                <details class="options">
+                  <summary>Output timing</summary>
+                  <label class="field">Receiver stall cycles<input name="stallCycles" type="text" inputmode="numeric" value="0" maxlength="5" aria-describedby="stall-help" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
+                  <p id="stall-help" class="field-help">Hold the receiver off for up to <span id="max-stall">10,000</span> cycles after admission.</p>
+                </details>
+                <div class="actions">
+                  <button class="button primary" type="submit" data-engine-control disabled>Send frame</button>
+                  <button class="button secondary" id="sample" type="button" data-engine-control disabled>Load sample order</button>
+                </div>
+                <p id="message-feedback" class="feedback" aria-live="polite" hidden></p>
+              </form>
+            </section>
+
+            <section id="decision" class="panel decision" aria-labelledby="decision-title" tabindex="-1">
+              <div class="panel-header">
+                <div>
+                  <h2 id="decision-title">Frame result</h2>
+                  <p id="result-label">Latest submitted frame</p>
+                </div>
               </div>
-              <details class="options">
-                <summary>Output timing</summary>
-                <label class="field">Receiver stall cycles<input name="stallCycles" type="text" inputmode="numeric" value="0" maxlength="5" aria-describedby="stall-help" autocapitalize="off" spellcheck="false" data-engine-control disabled></label>
-                <p id="stall-help" class="field-help">Hold the receiver off for up to <span id="max-stall">10,000</span> cycles after admission.</p>
-              </details>
+              <div id="result-empty" class="result-empty">
+                <strong>Waiting for a frame</strong>
+                <p>Decision, cycles and output bytes appear here after processing.</p>
+              </div>
+              <div id="result-content" class="result-content" hidden>
+                <div class="result-decision" id="result-decision" data-result="none">
+                  <p id="result-disposition" class="disposition"></p>
+                  <code id="result-reason"></code>
+                  <p id="result-explanation"></p>
+                </div>
+                <dl class="readouts" aria-label="Frame timing">
+                  <div><dt>Ingress cycles</dt><dd id="result-input-cycles">—</dd></div>
+                  <div><dt>Decision cycles</dt><dd id="result-decision-cycles">—</dd></div>
+                  <div><dt>Stall cycles</dt><dd id="result-stall-cycles">—</dd></div>
+                  <div><dt>Egress cycles</dt><dd id="result-output-cycles">—</dd></div>
+                  <div><dt>Total cycles</dt><dd id="result-total-cycles">—</dd></div>
+                </dl>
+                <details class="options bytes-block" open>
+                  <summary>Frame bytes <span id="result-byte-count"></span></summary>
+                  <dl>
+                    <dt>Input</dt><dd><code id="result-input-hex"></code></dd>
+                    <dt>Output</dt><dd><code id="result-output-hex"></code></dd>
+                  </dl>
+                </details>
+                <details class="options decision-state">
+                  <summary>State after this frame</summary>
+                  <dl class="readouts" aria-label="State after the selected frame">
+                    <div><dt>Session</dt><dd id="frame-armed">—</dd></div>
+                    <div><dt>Kill latch</dt><dd id="frame-killed">—</dd></div>
+                    <div><dt>Epoch</dt><dd id="frame-epoch">—</dd></div>
+                    <div><dt>Next sequence</dt><dd id="frame-sequence">—</dd></div>
+                    <div><dt>Window orders</dt><dd id="frame-rate">—</dd></div>
+                    <div><dt>Remembered IDs</dt><dd id="frame-ids">—</dd></div>
+                  </dl>
+                </details>
+              </div>
+            </section>
+          </div>
+
+          <section id="ledger" class="panel ledger" aria-labelledby="ledger-title" tabindex="-1">
+            <div class="panel-header">
+              <div><h2 id="ledger-title">Frame ledger</h2><p>Inspect the most recent 32 submitted frames.</p></div>
+              <span class="ledger-count" id="ledger-count">0 frames</span>
+            </div>
+            <p id="ledger-empty" class="ledger-empty">No frames submitted yet.</p>
+            <ol id="ledger-list" class="ledger-list" hidden></ol>
+            <div class="stream-export">
+              <button class="button secondary" id="download-stream" type="button" aria-describedby="stream-status" disabled>Download input stream</button>
+              <p id="stream-status" class="field-help">Open a session to capture native gate-filter input records.</p>
+            </div>
+          </section>
+        </div>
+
+          <section id="policy" class="panel policy-panel" aria-labelledby="policy-title" tabindex="-1">
+            <div class="panel-header">
+              <div><h2 id="policy-title">Risk policy</h2><p>Applying a policy resets the gate.</p></div>
+            </div>
+            <form class="stack" id="policy-form" novalidate>
+              <div class="policy-fields">
+                <div class="field-group policy-instruments">
+                  <label class="field">Allowed instruments<input name="allowed_instruments" type="text" aria-describedby="allowlist-help" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
+                  <p class="field-help" id="allowlist-help">Up to <span id="instrument-limit">8</span> unique IDs, separated by commas.</p>
+                </div>
+                <label class="field">Max quantity<input name="max_quantity" type="text" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
+                <label class="field">Max notional<input name="max_notional" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
+                <label class="field">Min price<input name="min_price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
+                <label class="field">Max price<input name="max_price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
+                <label class="field">Orders per window<input name="max_orders_per_window" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
+                <label class="field">ID capacity<input name="order_id_capacity" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
+              </div>
+              <p class="field-help">Prices use integer ticks. This build remembers up to <span id="id-limit">16</span> distinct order IDs per epoch.</p>
               <div class="actions">
-                <button class="button primary" type="submit" data-engine-control disabled>Send frame</button>
-                <button class="button secondary" id="sample" type="button" data-engine-control disabled>Load sample order</button>
+                <button class="button primary" type="submit" data-engine-control disabled>Apply policy</button>
+                <button class="button secondary" id="download-policy" type="button" data-engine-control disabled>Download active JSON</button>
+                <button class="button secondary" id="import-policy" type="button" aria-describedby="policy-import-help" data-engine-control disabled>Import JSON</button>
               </div>
-              <p id="message-feedback" class="feedback" aria-live="polite" hidden></p>
+              <input id="policy-file" type="file" accept=".json,application/json" aria-label="Policy JSON file" data-engine-control disabled hidden>
+              <p class="field-help" id="policy-import-help">Import fills the draft from JSON up to 16 KiB.</p>
+              <p id="policy-feedback" class="feedback" aria-live="polite" hidden></p>
             </form>
           </section>
+      </div>
 
-          <section id="decision" class="panel decision" aria-labelledby="decision-title" tabindex="-1">
-            <div class="panel-header">
-              <div>
-                <h2 id="decision-title">Frame result</h2>
-                <p id="result-label">Latest submitted frame</p>
-              </div>
-            </div>
-            <div id="result-empty" class="result-empty">
-              <div class="empty-icon" aria-hidden="true"><i></i><i></i><i></i></div>
-              <strong>Waiting for a frame</strong>
-              <p>Decision, cycles and output bytes appear here after processing.</p>
-            </div>
-            <div id="result-content" class="result-content" hidden>
-              <div class="result-decision" id="result-decision" data-result="none">
-                <p id="result-disposition" class="disposition"></p>
-                <code id="result-reason"></code>
-                <p id="result-explanation"></p>
-              </div>
-              <dl class="readouts" aria-label="Frame timing">
-                <div><dt>Ingress cycles</dt><dd id="result-input-cycles">—</dd></div>
-                <div><dt>Decision cycles</dt><dd id="result-decision-cycles">—</dd></div>
-                <div><dt>Stall cycles</dt><dd id="result-stall-cycles">—</dd></div>
-                <div><dt>Egress cycles</dt><dd id="result-output-cycles">—</dd></div>
-                <div><dt>Total cycles</dt><dd id="result-total-cycles">—</dd></div>
-              </dl>
-              <details class="options bytes-block" open>
-                <summary>Frame bytes <span id="result-byte-count"></span></summary>
-                <dl>
-                  <dt>Input</dt><dd><code id="result-input-hex"></code></dd>
-                  <dt>Output</dt><dd><code id="result-output-hex"></code></dd>
-                </dl>
-              </details>
-              <details class="options decision-state">
-                <summary>State after this frame</summary>
-                <dl class="readouts" aria-label="State after the selected frame">
-                  <div><dt>Session</dt><dd id="frame-armed">—</dd></div>
-                  <div><dt>Kill latch</dt><dd id="frame-killed">—</dd></div>
-                  <div><dt>Epoch</dt><dd id="frame-epoch">—</dd></div>
-                  <div><dt>Next sequence</dt><dd id="frame-sequence">—</dd></div>
-                  <div><dt>Window orders</dt><dd id="frame-rate">—</dd></div>
-                  <div><dt>Remembered IDs</dt><dd id="frame-ids">—</dd></div>
-                </dl>
-              </details>
-            </div>
-          </section>
+      <section id="source" class="panel source-panel" aria-labelledby="source-title" tabindex="-1">
+        <div class="panel-header">
+          <div><h2 id="source-title">Source files</h2><p>Inspect the gate, wire profile and tools packaged with this build.</p></div>
+          <a class="button secondary source-archive" href="./boundary-source.tar.gz" download>Download source archive</a>
         </div>
-
-        <section id="ledger" class="panel ledger" aria-labelledby="ledger-title">
-          <div class="panel-header">
-            <div><h2 id="ledger-title">Frame ledger</h2><p>Inspect the most recent 32 submitted frames.</p></div>
-            <span class="ledger-count" id="ledger-count">0 frames</span>
-          </div>
-          <p id="ledger-empty" class="ledger-empty">No frames submitted yet.</p>
-          <ol id="ledger-list" class="ledger-list" hidden></ol>
-          <div class="stream-export">
-            <button class="button secondary" id="download-stream" type="button" aria-describedby="stream-status" disabled>Download input stream</button>
-            <p id="stream-status" class="field-help">Open a session to capture native gate-filter input records.</p>
-          </div>
-        </section>
-      </div>
-
-        <section id="policy" class="panel policy-panel" aria-labelledby="policy-title">
-          <div class="panel-header">
-            <div><h2 id="policy-title">Risk policy</h2><p>Applying a policy resets the gate.</p></div>
-          </div>
-          <form class="stack" id="policy-form" novalidate>
-            <label class="field">Allowed instruments<input name="allowed_instruments" type="text" aria-describedby="allowlist-help" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-            <p class="field-help" id="allowlist-help">Up to <span id="instrument-limit">8</span> unique IDs, separated by commas.</p>
-            <label class="field">Max quantity<input name="max_quantity" type="text" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-            <label class="field">Min price<input name="min_price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-            <label class="field">Max price<input name="max_price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-            <label class="field">Max notional<input name="max_notional" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-            <div class="field-grid">
-              <label class="field">Orders per window<input name="max_orders_per_window" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-              <label class="field">ID capacity<input name="order_id_capacity" type="text" inputmode="numeric" maxlength="5" autocomplete="off" spellcheck="false" data-engine-control disabled></label>
-            </div>
-            <p class="field-help">Prices use integer ticks. This build remembers up to <span id="id-limit">16</span> distinct order IDs per epoch.</p>
-            <button class="button primary" type="submit" data-engine-control disabled>Apply policy</button>
-            <div class="actions">
-              <button class="button secondary" id="download-policy" type="button" data-engine-control disabled>Download active JSON</button>
-              <button class="button secondary" id="import-policy" type="button" aria-describedby="policy-import-help" data-engine-control disabled>Import JSON</button>
-            </div>
-            <input id="policy-file" type="file" accept=".json,application/json" aria-label="Policy JSON file" data-engine-control disabled hidden>
-            <p class="field-help" id="policy-import-help">JSON up to 16 KiB. Import fills the draft fields. Apply policy resets the gate.</p>
-            <p id="policy-feedback" class="feedback" aria-live="polite" hidden></p>
-          </form>
-        </section>
+        <p id="source-feedback" class="feedback" aria-live="polite">Loading source index…</p>
+        <ul id="featured-sources" class="featured-sources" hidden></ul>
+        <details class="options all-sources" id="all-sources" hidden>
+          <summary>Browse all source files <span id="source-count"></span></summary>
+          <ul id="source-files" class="source-files"></ul>
+        </details>
+      </section>
+      <footer>Boundary FPGA <span aria-hidden="true">/</span> Order-entry test bench</footer>
     </div>
-
-    <section id="source" class="panel source-panel" aria-labelledby="source-title">
-      <div class="panel-header">
-        <div><h2 id="source-title">Source files</h2><p>Inspect the gate, wire profile and tools packaged with this build.</p></div>
-        <a class="button secondary source-archive" href="./boundary-source.tar.gz" download>Download source archive</a>
-      </div>
-      <p id="source-feedback" class="feedback" aria-live="polite">Loading source index…</p>
-      <ul id="featured-sources" class="featured-sources" hidden></ul>
-      <details class="options all-sources" id="all-sources" hidden>
-        <summary>Browse all source files <span id="source-count"></span></summary>
-        <ul id="source-files" class="source-files"></ul>
-      </details>
-    </section>
-    <footer>Boundary FPGA <span aria-hidden="true">/</span> Order-entry test bench</footer>
   </main>
 </body>
 </html>

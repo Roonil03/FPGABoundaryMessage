@@ -8,7 +8,7 @@ const website = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(website);
 const stage = await mkdtemp(path.join(website, ".stage-"));
 const destination = path.join(website, "dist");
-const runtimeFiles = ["index.html", "styles.css", "workbench.mjs", "engine.mjs", "policy-import.mjs"];
+const runtimeFiles = ["index.html", "styles.css", "workbench.mjs", "engine.mjs", "policy-import.mjs", "terrain.svg"];
 const roots = ["rtl", "generated", "schema", "policy", "src", "tests", "formal", "model", "docs", "website"];
 const topLevel = ["Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "Dockerfile", ".dockerignore",
   ".gitattributes", ".gitignore", ".github/workflows/pages.yml", ".github/workflows/container.yml"];
