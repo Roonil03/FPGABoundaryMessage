@@ -36,6 +36,48 @@ module boundary_gate (
     output logic [31:0]  accepted_in_window,
     output logic [31:0]  remembered_count
 );
+    boundary_gate_wide #(.DATA_WIDTH(8)) core (.in_keep(1'b1), .*);
+endmodule
+
+module boundary_gate_wide #(
+    parameter integer DATA_WIDTH = 8
+) (
+    input  wire                    clk,
+    input  wire                    rst_n,
+    input  wire                    in_valid,
+    output wire                    in_ready,
+    input  wire [DATA_WIDTH-1:0]   in_data,
+    input  wire [DATA_WIDTH/8-1:0] in_keep,
+    input  wire                    in_last,
+    input  wire                    in_setup_auth_ok,
+    input  wire                    rate_tick,
+    input  wire                    kill,
+
+`ifdef BOUNDARY_GATE_RUNTIME_POLICY
+    input  wire [31:0]   policy_max_quantity,
+    input  wire [63:0]   policy_min_price,
+    input  wire [63:0]   policy_max_price,
+    input  wire [63:0]   policy_max_notional,
+    input  wire [15:0]   policy_max_orders_per_window,
+    input  wire [15:0]   policy_order_id_capacity,
+    input  wire [`BOUNDARY_GATE_INSTRUMENT_SLOTS*16-1:0] policy_instruments,
+`endif
+
+    output wire          out_valid,
+    input  wire          out_ready,
+    output wire [511:0]  out_data,
+    output wire [31:0]   out_length,
+
+    output logic         decision_valid,
+    output logic [7:0]   decision_reason,
+    output logic         decision_forward,
+    output logic         session_armed,
+    output logic [31:0]  session_epoch,
+    output logic [31:0]  expected_sequence,
+    output logic         killed,
+    output logic [31:0]  accepted_in_window,
+    output logic [31:0]  remembered_count
+);
     `include "profile.svh"
 
 `ifdef BOUNDARY_GATE_RUNTIME_POLICY
@@ -50,6 +92,7 @@ module boundary_gate (
     wire [15:0] policy_order_id_capacity = 16'(ORDER_ID_CAPACITY);
 `endif
 
+    localparam integer INPUT_BYTES = DATA_WIDTH / 8;
     localparam integer SIZE_BITS = $clog2(MAX_FRAME_BYTES + 2);
     localparam logic [SIZE_BITS-1:0] FRAME_CAPACITY = SIZE_BITS'(MAX_FRAME_BYTES);
     localparam logic [SIZE_BITS-1:0] OVERSIZE = FRAME_CAPACITY + 1'b1;
@@ -57,17 +100,53 @@ module boundary_gate (
 
     typedef enum logic [1:0] {RECEIVE, VALIDATE, EMIT} state_t;
     state_t state;
-    logic [511:0] frame_data;
+    wire [511:0] frame_data;
     logic [SIZE_BITS-1:0] frame_size;
     logic setup_auth_ok;
     logic [31:0] remembered_ids [0:ID_STORAGE_CAPACITY-1];
 
-    // A transport must hold the whole input beat, including both sidebands,
+    // A transport must hold the data, keep mask, and both sidebands
     // stable through a stall. The trusted verifier supplies authentication on
     // the last beat of the exact frame it checked.
     assign in_ready = rst_n && state == RECEIVE;
     wire receive_beat = in_valid && in_ready;
     wire effective_kill = killed || kill;
+    wire keep_is_prefix = in_keep != '0 && (in_keep & (in_keep + 1'b1)) == '0;
+    wire valid_input_keep = in_last ? keep_is_prefix : (&in_keep);
+    wire capture_beat = receive_beat && valid_input_keep && frame_size < FRAME_CAPACITY;
+    logic [SIZE_BITS-1:0] input_byte_count;
+    always @* begin
+        input_byte_count = '0;
+        for (integer lane = 0; lane < INPUT_BYTES; lane = lane + 1)
+            input_byte_count = input_byte_count + SIZE_BITS'(in_keep[lane]);
+    end
+
+    wire finish_emit = effective_kill || !session_armed || out_ready;
+    wire clear_frame = (state == VALIDATE && !admit) || (state == EMIT && finish_emit) ||
+                       (state != RECEIVE && state != VALIDATE && state != EMIT);
+    wire [DATA_WIDTH-1:0] masked_input;
+    for (genvar lane = 0; lane < INPUT_BYTES; lane = lane + 1) begin : mask_lane
+        assign masked_input[8*lane +: 8] = in_keep[lane] ? in_data[8*lane +: 8] : 8'b0;
+    end
+
+    if (DATA_WIDTH != 8 && DATA_WIDTH != 32 && DATA_WIDTH != 64) begin : unsupported_width
+        initial $fatal(1, "DATA_WIDTH must be 8, 32, or 64");
+    end
+
+    // Every continuing beat fills a word. A terminal partial beat occupies
+    // the same aligned slot with its unused lanes cleared.
+    for (genvar slot = 0; slot < MAX_FRAME_BYTES/INPUT_BYTES; slot = slot + 1) begin : frame_slot
+        logic [DATA_WIDTH-1:0] data;
+        always @(posedge clk or negedge rst_n) begin
+            if (!rst_n)
+                data <= '0;
+            else if (clear_frame)
+                data <= '0;
+            else if (capture_beat && frame_size == SIZE_BITS'(slot*INPUT_BYTES))
+                data <= masked_input;
+        end
+        assign frame_data[DATA_WIDTH*slot +: DATA_WIDTH] = data;
+    end
 
     // One transfer commits the whole packet. Byte zero is the least
     // significant byte, and out_length gives the number of meaningful bytes.
@@ -249,7 +328,6 @@ module boundary_gate (
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state <= RECEIVE;
-            frame_data <= '0;
             frame_size <= '0;
             setup_auth_ok <= 1'b0;
             decision_valid <= 1'b0;
@@ -271,11 +349,12 @@ module boundary_gate (
 
             case (state)
                 RECEIVE: if (receive_beat) begin
-                    if (frame_size < FRAME_CAPACITY)
-                        frame_data[8*frame_size +: 8] <= in_data;
-                    // Saturation drains an oversized packet until its last beat.
-                    if (frame_size != OVERSIZE)
-                        frame_size <= frame_size + 1'b1;
+                    // One sentinel rejects malformed masks and oversized frames.
+                    // Further beats drain until the transport marks the end.
+                    if (capture_beat)
+                        frame_size <= frame_size + input_byte_count;
+                    else
+                        frame_size <= OVERSIZE;
                     if (in_last) begin
                         setup_auth_ok <= in_setup_auth_ok;
                         state <= VALIDATE;
@@ -308,18 +387,15 @@ module boundary_gate (
                         end
                         state <= EMIT;
                     end else begin
-                        frame_data <= '0;
                         frame_size <= '0;
                         state <= RECEIVE;
                     end
                 end
-                EMIT: if (effective_kill || !session_armed || out_ready) begin
-                    frame_data <= '0;
+                EMIT: if (finish_emit) begin
                     frame_size <= '0;
                     state <= RECEIVE;
                 end
                 default: begin
-                    frame_data <= '0;
                     frame_size <= '0;
                     setup_auth_ok <= 1'b0;
                     session_armed <= 1'b0;
