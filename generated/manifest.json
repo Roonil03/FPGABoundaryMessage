@@ -5,7 +5,6 @@
   "schema_version": 1,
   "artifacts": {
     "profile.hpp": "175a48ff09e0985ce5db2ea5ac53469497ba82306746e3e399110304c34c83bc",
-    "profile.svh": "06b8b54b3e2154d7af019f5622f7280b260a0c9e7e08ebfa8cc04c71e5e0e9c5",
-    "examples.json": "21fde77dd93339728649cae6fbec8c8876abaab18d9bb6b607328771ea8dcb42"
+    "profile.svh": "06b8b54b3e2154d7af019f5622f7280b260a0c9e7e08ebfa8cc04c71e5e0e9c5"
   }
 }

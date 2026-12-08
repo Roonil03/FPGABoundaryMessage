@@ -1,0 +1,20 @@
+# Public frame contract
+
+The gate accepts a complete synthetic order-entry frame and returns an admission decision. An admitted new order or cancel is delivered as one whole packet with its original bytes. Setup and heartbeat are consumed locally. The [wire schema](schema/order-entry.xml), [wire layout and reason codes](docs/protocol.md), and [default limits](policy/default.json) define the profile.
+
+## Transfer a frame
+
+An input beat transfers on the rising edge where `in_valid && in_ready`. Offer bytes in wire order, beginning with lane zero in the least significant eight bits. With a 32- or 64-bit input, set every `in_keep` bit on nonfinal beats. On the final beat, assert `in_last` and mark a nonempty, contiguous prefix of low lanes. A final beat may use every lane. The original byte port accepts one byte per transfer. Hold a waiting beat and its sidebands stable until transfer or reset. A trusted transport supplies the boundary independently of the frame's declared length.
+
+Frames are at most 64 bytes. SOFH length and encoding fields are big-endian. The SBE header and body integers are little-endian. Size, schema, version, template and block length must agree. A trusted verifier supplies the setup verdict for the exact setup frame on its last beat. Start each synthetic session with a fresh nonzero epoch and sequence zero. Use consecutive application sequence numbers starting at one. Use distinct nonzero IDs for new orders and an admitted ID for a cancel.
+
+Observe decisions on `decision_valid`. Count deliveries only on a rising edge where `out_valid && out_ready`. Byte zero occupies the low output lane. Compare the first `out_length` bytes to the submitted frame. Under backpressure the offered packet stays stable. Kill can revoke the offer before delivery. Reset abandons pending work and closes the session. Compare admissions and deliveries separately.
+
+## Generate independent synthetic cases
+
+1. Pick a seed and generate a stream from the public schema. Mix setup, heartbeat, new orders and cancels. Vary one field or boundary at a time before combining cases. Generate lengths just below, at and above a legal template length and the transport limit. Exercise full final beats, each legal partial prefix, empty masks, holes, and missing final beats followed by reset.
+2. For notional checks, compute quantity times price using arbitrary-precision integers. For a legal nonzero quantity, start from the integer quotient of the notional limit divided by that quantity. Try that price and its immediate neighbors within the unsigned wire range. Use a divisible limit for an exact equality case. Choose an allowlisted instrument and a price band and quantity cap that admit the operands, so another check does not mask the result. Also generate products immediately below and above the 64-bit representable range using suitable operands and limits. Check the public reason precedence.
+3. Drive the same frames through the public C++ reference and the RTL. Use a continuously valid source for throughput runs. Separately insert source bubbles and hold each refused beat unchanged. Run with an always-ready receiver, a seeded refusal schedule and multi-cycle refusal bursts. Record the seed, the clock or eligible-transfer rule that advances the schedule, and the drain conditions at reset and window boundaries.
+4. Record the first input handshake, decision, and output handshake separately. Match deliveries to submissions in order, including when adjacent payloads have the same length. Check drops and locally consumed controls as well as forwards. Assert kill during a pending decision and during a stalled output. Exercise reset in both situations and during an incomplete frame, then establish a fresh session.
+
+Store generated inputs, expected results, local drivers, waveforms, and route logs under the ignored `build/` directory. For performance reports, publish aggregate measurements with units, sample counts, tool versions, and the percentile definition.
