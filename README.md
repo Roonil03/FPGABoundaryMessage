@@ -39,6 +39,20 @@ The original `boundary_gate` takes one byte per input handshake. `boundary_gate_
 
 The [width comparison](benchmarks/comparison.md) reports cycles for a 41-byte order, delivery spacing, and results for a seeded 10,000-frame stream. It also compares logic use and post-route timing on the Lattice ECP5.
 
+## Choose a notional pipeline and frame count
+
+For the pipelined 64-bit interface, instantiate `boundary_gate_wide #(.DATA_WIDTH(64), .NOTIONAL_PIPELINE(1), .FRAME_SLOTS(1))`. Select `FRAME_SLOTS(2)` to allow the next frame to enter while an older frame awaits validation or delivery. The default is the original single-slot, combinational design. The `boundary_gate` byte wrapper keeps its original ports and cycle behavior.
+
+| 64-bit configuration | Worst / median routed MHz | Median setup slack at 100 MHz | First 41-byte order (cycles) | Ready-high delivery spacing (cycles) | Core LUT4 / FF / DSP |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 33.65 / 34.67 | −18.84 ns | 7 | 8 | 2,992 / 1,171 / 8 |
+| Pipeline, one slot | 56.26 / 59.45 | −6.82 ns | 12 | 13 | 2,081 / 1,664 / 8 |
+| Pipeline, two slots | 52.85 / 53.45 | −8.71 ns | 12 | 7 | 4,945 / 2,003 / 8 |
+
+Across five placement seeds on the same ECP5, the single-slot pipeline improved median routed Fmax by **71.5%** over the original, exceeding the 25% target. Against a combinational control with matching storage and output padding, the gain was **58.9%**. At the respective median clocks, the estimated time to first delivery was approximately **202 ns** for both original and single-slot pipelined gates. All configurations missed the 100 MHz constraint. These times are derived from routing estimates. [Timing, slack and area report](benchmarks/pipeline-timing.md)
+
+On the same 10,000-frame stream, the two-slot pipeline reduced ready-high workload time from 96,114 to 64,997 cycles relative to one pipelined slot. Under burst stalls, p99 input-to-delivery latency increased from 36 to 37 cycles while p99 spacing between deliveries fell from 314 to 206 cycles. Every decision and delivered byte matched the reference in order across the 12 runs. [Latency, occupancy and backpressure report](benchmarks/buffering.md)
+
 ## Files
 
 | Subject | Source |

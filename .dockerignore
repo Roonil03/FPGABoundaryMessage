@@ -6,6 +6,8 @@
 !text-context.md
 !docs/*.md
 !benchmarks/comparison.md
+!benchmarks/pipeline-timing.md
+!benchmarks/buffering.md
 !generated/manifest.json
 !generated/profile.hpp
 !generated/profile.svh

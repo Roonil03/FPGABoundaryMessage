@@ -23,6 +23,13 @@ jobs:
             apt-get update -qq
             apt-get install -y --no-install-recommends ca-certificates nodejs g++ yosys yosys-dev emscripten
             node website/build.mjs
+            for width in 8 32 64; do
+              for slots in 1 2; do
+                yosys -Q -q -p "read_verilog -sv -Igenerated rtl/boundary_gate.sv;
+                  chparam -set DATA_WIDTH $width -set NOTIONAL_PIPELINE 1 -set FRAME_SLOTS $slots boundary_gate_wide;
+                  prep -top boundary_gate_wide; check -assert"
+              done
+            done
             test -s website/dist/gate.wasm
             tar -tzf website/dist/boundary-source.tar.gz > /tmp/source-list
             grep -qx "./text-context.md" /tmp/source-list

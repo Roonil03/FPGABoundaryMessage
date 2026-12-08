@@ -12,7 +12,8 @@ const runtimeFiles = ["index.html", "styles.css", "workbench.mjs", "engine.mjs",
 // Publish the production sources explicitly. Local verification files can coexist in this checkout.
 const files = [
   "Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "Dockerfile", ".dockerignore", ".gitattributes", ".gitignore",
-  ".github/workflows/container.yml", ".github/workflows/pages.yml", "text-context.md", "benchmarks/comparison.md",
+  ".github/workflows/container.yml", ".github/workflows/pages.yml", "text-context.md",
+  "benchmarks/comparison.md", "benchmarks/pipeline-timing.md", "benchmarks/buffering.md",
   "docs/architecture.md", "docs/browser-engine.md", "docs/container.md", "docs/native.md", "docs/protocol.md", "docs/threat-model.md",
   "generated/manifest.json", "generated/profile.hpp", "generated/profile.svh", "model/CMakeLists.txt",
   "model/auth.cpp", "model/auth.hpp", "model/filter.cpp", "model/gate.cpp", "model/gate.hpp",

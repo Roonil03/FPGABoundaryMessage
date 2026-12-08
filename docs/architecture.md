@@ -24,6 +24,10 @@ The C++ reference handles complete frames and control commands. It verifies each
 
 ## Verification
 
+Local temporal induction passed for 8-, 32-, and 64-bit ingress with each pipelined slot count. The control checks cover ordered head ownership, a stable frame during pending validation and output stalls, commit timing, rate ticks, kill, and reset. Separate bank checks track an arbitrary accepted byte and its frame's final-beat authentication through storage and output. These checks allow nondeterministic retirement of a complete head and use the legal output template and length established by the control proof.
+
+The arithmetic alignment proof treats each limb multiplication as a consistent, legal DSP result. It checks stage alignment, carry widths, and the overflow and limit flags at commit. An independent simulation compared 10,000 unabstracted products to direct unsigned 96-bit multiplication. The combined end-to-end FIFO induction attempt reached solver limits, so the results reported here are compositional. The legacy single-slot temporal proofs also passed at all three input widths.
+
 The local Rust runner checks generated files, builds the C++ reference and Icarus testbench, and feeds both the same frame bytes. The comparison covers the decision, armed state, sticky kill, epoch, next sequence, ID count, rate count, and exact bytes transferred. Directed cases also check expected answers independently of agreement between the implementations. Random sessions mix structured orders with invalid fields, mutated headers, replay, truncation, input bubbles, and output stalls. See [text-context.md](../text-context.md) for the local verification workflow.
 
 The stream testbench also interrupts a stalled accepted frame with kill and with reset, and resets a partial input whose final beat never arrived. The transport can signal an empty final beat on `boundary_gate_wide` with a zero mask, which receives a frame-length rejection. A zero-byte datagram has no representation on the original `boundary_gate` interface.
