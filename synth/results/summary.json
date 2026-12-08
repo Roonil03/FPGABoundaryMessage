@@ -1,0 +1,538 @@
+{
+  "tools": {
+    "yosys": "Yosys 0.33 (git sha1 2584903a060)",
+    "nextpnr": "\"nextpnr-ecp5\" -- Next Generation Place and Route (Version 0.6-3build5)",
+    "jq": "jq-1.7"
+  },
+  "source_sha256": {
+    "rtl": "915a961b5cc09755ee47f9857cd458ed9475cf06f8827547888c4b71727b26b4",
+    "profile": "06b8b54b3e2154d7af019f5622f7280b260a0c9e7e08ebfa8cc04c71e5e0e9c5",
+    "harness": "dd305204cdf10575b7b1ea945f02bea797834bddd2d5c104bfd1e9eff7274a0a",
+    "lpf": "eb60b00800dd80b3595258aad1658c317e4ffec5b031056cd0fb0fc5e1c7489a"
+  },
+  "setup": {
+    "device": "LFE5U-85F",
+    "package": "CABGA381",
+    "speed_grade": 6,
+    "seed": 1,
+    "target_mhz": 100,
+    "threads": 1,
+    "placer": "heap",
+    "router": "router1"
+  },
+  "runs": [
+    {
+      "data_width_bits": 8,
+      "harness_ingress": "legacy-byte-keep-high",
+      "core_top": "boundary_gate",
+      "yosys_core_cells": {
+        "CCU2C": 604,
+        "L6MUX21": 147,
+        "LUT4": 3067,
+        "MULT18X18D": 8,
+        "PFUMX": 440,
+        "TRELLIS_FF": 1171
+      },
+      "yosys_harness_cells": {
+        "CCU2C": 607,
+        "L6MUX21": 171,
+        "LUT4": 3153,
+        "MULT18X18D": 8,
+        "PFUMX": 531,
+        "TRELLIS_FF": 1844
+      },
+      "yosys_harness_boundary_ffs": {
+        "source": 15,
+        "sink": 658,
+        "payload_sink": 512
+      },
+      "nextpnr_utilization": {
+        "ALU54B": {
+          "available": 78,
+          "used": 0
+        },
+        "CLKDIVF": {
+          "available": 4,
+          "used": 0
+        },
+        "DCCA": {
+          "available": 56,
+          "used": 1
+        },
+        "DCSC": {
+          "available": 2,
+          "used": 0
+        },
+        "DCUA": {
+          "available": 2,
+          "used": 0
+        },
+        "DDRDLL": {
+          "available": 4,
+          "used": 0
+        },
+        "DLLDELD": {
+          "available": 8,
+          "used": 0
+        },
+        "DP16KD": {
+          "available": 208,
+          "used": 0
+        },
+        "DQSBUFM": {
+          "available": 14,
+          "used": 0
+        },
+        "DTR": {
+          "available": 1,
+          "used": 0
+        },
+        "ECLKBRIDGECS": {
+          "available": 2,
+          "used": 0
+        },
+        "ECLKSYNCB": {
+          "available": 10,
+          "used": 0
+        },
+        "EHXPLLL": {
+          "available": 4,
+          "used": 0
+        },
+        "EXTREFB": {
+          "available": 2,
+          "used": 0
+        },
+        "GSR": {
+          "available": 1,
+          "used": 0
+        },
+        "IOLOGIC": {
+          "available": 224,
+          "used": 0
+        },
+        "JTAGG": {
+          "available": 1,
+          "used": 0
+        },
+        "MULT18X18D": {
+          "available": 156,
+          "used": 8
+        },
+        "OSCG": {
+          "available": 1,
+          "used": 0
+        },
+        "PCSCLKDIV": {
+          "available": 2,
+          "used": 0
+        },
+        "SEDGA": {
+          "available": 1,
+          "used": 0
+        },
+        "SIOLOGIC": {
+          "available": 141,
+          "used": 0
+        },
+        "TRELLIS_COMB": {
+          "available": 83640,
+          "used": 4517
+        },
+        "TRELLIS_ECLKBUF": {
+          "available": 8,
+          "used": 0
+        },
+        "TRELLIS_FF": {
+          "available": 83640,
+          "used": 1844
+        },
+        "TRELLIS_IO": {
+          "available": 365,
+          "used": 33
+        },
+        "TRELLIS_RAMW": {
+          "available": 10455,
+          "used": 0
+        },
+        "USRMCLK": {
+          "available": 1,
+          "used": 0
+        }
+      },
+      "synchronous_timing": {
+        "clock": "$glbnet$clk$TRELLIS_IO_IN",
+        "target_mhz": 100,
+        "achieved_mhz": 35.949241638183594,
+        "period_ns": 10,
+        "critical_path_ns": 27.81700014322996,
+        "setup_slack_ns": -17.81700014322996,
+        "meets_target": false,
+        "launch": {
+          "cell": "dut.frame_slot[33].data_TRELLIS_FF_Q_6",
+          "loc": [
+            13,
+            23
+          ],
+          "port": "Q"
+        },
+        "capture": {
+          "cell": "dut.frame_slot[21].data_TRELLIS_FF_Q_7",
+          "loc": [
+            24,
+            30
+          ],
+          "port": "M"
+        },
+        "delay_by_type_ns": {
+          "clk-to-q": 0.52499997615814209,
+          "logic": 9.944000117480755,
+          "routing": 17.348000049591064,
+          "setup": 0
+        }
+      }
+    },
+    {
+      "data_width_bits": 32,
+      "harness_ingress": "explicit-keep",
+      "core_top": "boundary_gate_wide",
+      "yosys_core_cells": {
+        "CCU2C": 604,
+        "L6MUX21": 167,
+        "LUT4": 3038,
+        "MULT18X18D": 8,
+        "PFUMX": 446,
+        "TRELLIS_FF": 1171
+      },
+      "yosys_harness_cells": {
+        "CCU2C": 607,
+        "L6MUX21": 137,
+        "LUT4": 3036,
+        "MULT18X18D": 8,
+        "PFUMX": 498,
+        "TRELLIS_FF": 1872
+      },
+      "yosys_harness_boundary_ffs": {
+        "source": 43,
+        "sink": 658,
+        "payload_sink": 512
+      },
+      "nextpnr_utilization": {
+        "ALU54B": {
+          "available": 78,
+          "used": 0
+        },
+        "CLKDIVF": {
+          "available": 4,
+          "used": 0
+        },
+        "DCCA": {
+          "available": 56,
+          "used": 1
+        },
+        "DCSC": {
+          "available": 2,
+          "used": 0
+        },
+        "DCUA": {
+          "available": 2,
+          "used": 0
+        },
+        "DDRDLL": {
+          "available": 4,
+          "used": 0
+        },
+        "DLLDELD": {
+          "available": 8,
+          "used": 0
+        },
+        "DP16KD": {
+          "available": 208,
+          "used": 0
+        },
+        "DQSBUFM": {
+          "available": 14,
+          "used": 0
+        },
+        "DTR": {
+          "available": 1,
+          "used": 0
+        },
+        "ECLKBRIDGECS": {
+          "available": 2,
+          "used": 0
+        },
+        "ECLKSYNCB": {
+          "available": 10,
+          "used": 0
+        },
+        "EHXPLLL": {
+          "available": 4,
+          "used": 0
+        },
+        "EXTREFB": {
+          "available": 2,
+          "used": 0
+        },
+        "GSR": {
+          "available": 1,
+          "used": 0
+        },
+        "IOLOGIC": {
+          "available": 224,
+          "used": 0
+        },
+        "JTAGG": {
+          "available": 1,
+          "used": 0
+        },
+        "MULT18X18D": {
+          "available": 156,
+          "used": 8
+        },
+        "OSCG": {
+          "available": 1,
+          "used": 0
+        },
+        "PCSCLKDIV": {
+          "available": 2,
+          "used": 0
+        },
+        "SEDGA": {
+          "available": 1,
+          "used": 0
+        },
+        "SIOLOGIC": {
+          "available": 141,
+          "used": 0
+        },
+        "TRELLIS_COMB": {
+          "available": 83640,
+          "used": 4400
+        },
+        "TRELLIS_ECLKBUF": {
+          "available": 8,
+          "used": 0
+        },
+        "TRELLIS_FF": {
+          "available": 83640,
+          "used": 1872
+        },
+        "TRELLIS_IO": {
+          "available": 365,
+          "used": 60
+        },
+        "TRELLIS_RAMW": {
+          "available": 10455,
+          "used": 0
+        },
+        "USRMCLK": {
+          "available": 1,
+          "used": 0
+        }
+      },
+      "synchronous_timing": {
+        "clock": "$glbnet$clk$TRELLIS_IO_IN",
+        "target_mhz": 100,
+        "achieved_mhz": 33.108196258544922,
+        "period_ns": 10,
+        "critical_path_ns": 30.204000242054462,
+        "setup_slack_ns": -20.204000242054462,
+        "meets_target": false,
+        "launch": {
+          "cell": "dut.frame_slot[7].data_TRELLIS_FF_Q_1",
+          "loc": [
+            49,
+            11
+          ],
+          "port": "Q"
+        },
+        "capture": {
+          "cell": "dut.frame_slot[0].data_TRELLIS_FF_Q_1",
+          "loc": [
+            12,
+            24
+          ],
+          "port": "M"
+        },
+        "delay_by_type_ns": {
+          "clk-to-q": 0.52499997615814209,
+          "logic": 10.637000150978565,
+          "routing": 19.042000114917755,
+          "setup": 0
+        }
+      }
+    },
+    {
+      "data_width_bits": 64,
+      "harness_ingress": "explicit-keep",
+      "core_top": "boundary_gate_wide",
+      "yosys_core_cells": {
+        "CCU2C": 608,
+        "L6MUX21": 144,
+        "LUT4": 2992,
+        "MULT18X18D": 8,
+        "PFUMX": 390,
+        "TRELLIS_FF": 1171
+      },
+      "yosys_harness_cells": {
+        "CCU2C": 611,
+        "L6MUX21": 175,
+        "LUT4": 3172,
+        "MULT18X18D": 8,
+        "PFUMX": 568,
+        "TRELLIS_FF": 1908
+      },
+      "yosys_harness_boundary_ffs": {
+        "source": 79,
+        "sink": 658,
+        "payload_sink": 512
+      },
+      "nextpnr_utilization": {
+        "ALU54B": {
+          "available": 78,
+          "used": 0
+        },
+        "CLKDIVF": {
+          "available": 4,
+          "used": 0
+        },
+        "DCCA": {
+          "available": 56,
+          "used": 1
+        },
+        "DCSC": {
+          "available": 2,
+          "used": 0
+        },
+        "DCUA": {
+          "available": 2,
+          "used": 0
+        },
+        "DDRDLL": {
+          "available": 4,
+          "used": 0
+        },
+        "DLLDELD": {
+          "available": 8,
+          "used": 0
+        },
+        "DP16KD": {
+          "available": 208,
+          "used": 0
+        },
+        "DQSBUFM": {
+          "available": 14,
+          "used": 0
+        },
+        "DTR": {
+          "available": 1,
+          "used": 0
+        },
+        "ECLKBRIDGECS": {
+          "available": 2,
+          "used": 0
+        },
+        "ECLKSYNCB": {
+          "available": 10,
+          "used": 0
+        },
+        "EHXPLLL": {
+          "available": 4,
+          "used": 0
+        },
+        "EXTREFB": {
+          "available": 2,
+          "used": 0
+        },
+        "GSR": {
+          "available": 1,
+          "used": 0
+        },
+        "IOLOGIC": {
+          "available": 224,
+          "used": 0
+        },
+        "JTAGG": {
+          "available": 1,
+          "used": 0
+        },
+        "MULT18X18D": {
+          "available": 156,
+          "used": 8
+        },
+        "OSCG": {
+          "available": 1,
+          "used": 0
+        },
+        "PCSCLKDIV": {
+          "available": 2,
+          "used": 0
+        },
+        "SEDGA": {
+          "available": 1,
+          "used": 0
+        },
+        "SIOLOGIC": {
+          "available": 141,
+          "used": 0
+        },
+        "TRELLIS_COMB": {
+          "available": 83640,
+          "used": 4548
+        },
+        "TRELLIS_ECLKBUF": {
+          "available": 8,
+          "used": 0
+        },
+        "TRELLIS_FF": {
+          "available": 83640,
+          "used": 1908
+        },
+        "TRELLIS_IO": {
+          "available": 365,
+          "used": 96
+        },
+        "TRELLIS_RAMW": {
+          "available": 10455,
+          "used": 0
+        },
+        "USRMCLK": {
+          "available": 1,
+          "used": 0
+        }
+      },
+      "synchronous_timing": {
+        "clock": "$glbnet$clk$TRELLIS_IO_IN",
+        "target_mhz": 100,
+        "achieved_mhz": 34.531578063964844,
+        "period_ns": 10,
+        "critical_path_ns": 28.959000170230865,
+        "setup_slack_ns": -18.959000170230865,
+        "meets_target": false,
+        "launch": {
+          "cell": "dut.frame_slot[3].data_TRELLIS_FF_Q_21",
+          "loc": [
+            70,
+            8
+          ],
+          "port": "Q"
+        },
+        "capture": {
+          "cell": "dut.frame_slot[1].data_TRELLIS_FF_Q",
+          "loc": [
+            61,
+            15
+          ],
+          "port": "M"
+        },
+        "delay_by_type_ns": {
+          "clk-to-q": 0.52499997615814209,
+          "logic": 10.424000144004822,
+          "routing": 18.0100000500679,
+          "setup": 0
+        }
+      }
+    }
+  ]
+}
