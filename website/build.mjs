@@ -9,7 +9,7 @@ const root = path.dirname(website);
 const stage = await mkdtemp(path.join(website, ".stage-"));
 const destination = path.join(website, "dist");
 const runtimeFiles = ["index.html", "styles.css", "workbench.mjs", "engine.mjs", "policy-import.mjs"];
-const roots = ["rtl", "generated", "schema", "policy", "src", "tests", "formal", "model", "docs", "website"];
+const roots = ["rtl", "generated", "schema", "policy", "src", "tests", "formal", "model", "docs", "website", "synth", "benchmarks"];
 const topLevel = ["Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "Dockerfile", ".dockerignore",
   ".gitattributes", ".gitignore", ".github/workflows/pages.yml", ".github/workflows/container.yml"];
 const allowed = /\.(rs|cpp|hpp|sv|svh|md|json|xml|mjs|cjs|sh|html|css|svg)$/;
@@ -29,6 +29,8 @@ try {
   }
   const files = tracked.filter(name => {
     if (topLevel.includes(name)) return true;
+    if (/^synth\/results\/[\w-]+\.json$/.test(name)) return true;
+    if (/^synth\/[\w-]+\.lpf$/.test(name) || /^benchmarks\/[\w-]+\.(txt|csv)$/.test(name)) return true;
     const parts = name.split("/");
     return roots.includes(parts[0]) && parts.length === 2 && /^[a-zA-Z0-9_.-]+$/.test(parts[1])
       && (name === "model/CMakeLists.txt" || name === "website/.gitignore" || allowed.test(name));
