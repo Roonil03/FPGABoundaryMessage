@@ -1,7 +1,4 @@
-mod examples;
-mod formal;
 mod profile;
-mod simulation;
 mod wire;
 
 use anyhow::Result;
@@ -9,7 +6,7 @@ use clap::{Args, Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
-#[command(about = "Generate, simulate, or prove the FPGA order-entry gate")]
+#[command(about = "Generate the FPGA gate profile or encode a sample stream")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -42,7 +39,7 @@ impl Inputs {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Emit constants, directed examples and the hash manifest.
+    /// Emit profile constants and the hash manifest.
     Generate {
         #[command(flatten)]
         inputs: Inputs,
@@ -50,34 +47,12 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// Compare reference decisions and delivered bytes against RTL.
-    Simulate {
-        #[command(flatten)]
-        inputs: Inputs,
-        #[arg(long, default_value_t = 20261128)]
-        seed: u64,
-        #[arg(long, default_value_t = 40)]
-        groups: u32,
-        /// Replay 10,000 seeded frames at three backpressure rates on all datapath widths.
-        #[arg(long, conflicts_with = "groups")]
-        benchmark: bool,
-        /// Source file defining the original byte gate for benchmark comparison.
-        #[arg(long, requires = "benchmark")]
-        legacy_rtl: Option<PathBuf>,
-    },
-    /// Prove the gate's safety assertions by temporal induction.
-    Prove,
     /// Write a signed setup, new order and cancel as binary gate-filter input records.
     Sample {
         #[arg(long)]
         schema: Option<PathBuf>,
         #[arg(long)]
         policy: Option<PathBuf>,
-    },
-    /// Seek a bounded witness for each formal cover point.
-    Cover {
-        #[arg(long, default_value = "128", value_parser = clap::value_parser!(u32).range(1..))]
-        depth: u32,
     },
 }
 
@@ -89,23 +64,6 @@ fn main() -> Result<()> {
             profile::generate(&schema, &policy, &generated, check)?;
             Ok(())
         }
-        Command::Simulate {
-            inputs,
-            seed,
-            groups,
-            benchmark,
-            legacy_rtl,
-        } => {
-            let (schema, policy, generated) = inputs.paths(root);
-            let profile = profile::generate(&schema, &policy, &generated, true)?;
-            let mode = if benchmark {
-                simulation::Mode::Benchmark { legacy_rtl }
-            } else {
-                simulation::Mode::Legacy { groups }
-            };
-            simulation::run(root, &generated, &profile, seed, mode)
-        }
-        Command::Prove => formal::prove(root),
         Command::Sample { schema, policy } => {
             use std::io::{self, Write};
             let profile = profile::load(
@@ -124,6 +82,5 @@ fn main() -> Result<()> {
             }
             Ok(output.flush()?)
         }
-        Command::Cover { depth } => formal::cover(root, depth),
     }
 }

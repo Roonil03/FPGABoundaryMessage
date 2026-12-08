@@ -14,8 +14,6 @@ else()
     target_link_libraries(boundary_gate PRIVATE OpenSSL::Crypto)
 endif()
 
-add_executable(gate_reference main.cpp)
-target_link_libraries(gate_reference PRIVATE boundary_gate)
 add_executable(gate-filter filter.cpp)
 target_link_libraries(gate-filter PRIVATE boundary_gate)
 install(TARGETS gate-filter RUNTIME DESTINATION bin)

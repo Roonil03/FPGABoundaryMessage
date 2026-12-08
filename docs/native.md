@@ -17,7 +17,7 @@ cmake --build build/custom --target gate-filter
 cargo run --quiet --locked -- sample --policy my-policy.json | build/custom/gate-filter --audit > accepted.sofh
 ```
 
-The same generated directory contains `profile.svh` for a synthesis or RTL verification build. For instance, `cargo run --locked -- simulate --policy my-policy.json --out-dir build/custom-profile` compares the corresponding C++ and RTL behavior.
+The same generated directory contains `profile.svh` for a synthesis or RTL verification build. See the [public contract](../text-context.md) for constructing independent ready/valid cases.
 
 ## Embed the C++ library
 

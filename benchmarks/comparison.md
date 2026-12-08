@@ -2,7 +2,7 @@
 
 ## RTL simulation
 
-**Zero reference mismatches across all 12 runs.** For each width and stall target, 1,304 of the same 10,000 synthetic frames were delivered. The replay compares each admission decision and reason, armed and killed flags, epoch, next sequence, remembered-order and rate counts, and every delivered byte. It uses seed `20261128` and frame-relative session and window controls. The byte baseline is the RTL from `17f495f`, before the wide interface was introduced. [Reproduction commands and corpus definition](simulation.md) · [Raw results](wide-simulation.txt)
+**Zero reference mismatches across all 12 runs.** For each width and stall target, 1,304 of the same 10,000 synthetic frames were delivered. The replay compares each admission decision and reason, armed and killed flags, epoch, next sequence, remembered-order and rate counts, and every delivered byte. It uses seed `20261128` and frame-relative session and window controls. The byte baseline is the RTL from `17f495f`, before the wide interface was introduced. See the [public frame contract](../text-context.md) to design independent inputs.
 
 | Downstream stall target | Blocked / eligible output edges | Original 8-bit cycles | Wide 8-bit cycles | 32-bit cycles | 64-bit cycles |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -33,8 +33,8 @@ Yosys mapped the standalone cores to a Lattice LFE5U-85F-6BG381C. For place-and-
 | 32-bit | 3,038 | 1,171 | 8 | 4,400 | 1,872 | 33.11 | 30.204 | −20.204 |
 | 64-bit | 2,992 | 1,171 | 8 | 4,548 | 1,908 | 34.53 | 28.959 | −18.959 |
 
-All three routes missed 100 MHz. Their critical paths pass through the quantity-by-price notional calculation. In the 64-bit design this path runs from frame slot 3 to slot 1, with 18.010 ns of routing in a 28.959 ns path. A wider ingress reduced the number of transfers while the gate still had to make its admission decision in a single validation cycle. The [synthesis flow](../synth/README.md) and [machine-readable results](../synth/results/summary.json) give the exact toolchain, constraints, mapped cells and timing endpoints. These are post-route estimates for one device and seed. Physical-board timing was not measured.
+All three routes missed 100 MHz. Their critical paths pass through the quantity-by-price notional calculation. In the 64-bit design this path runs from frame slot 3 to slot 1, with 18.010 ns of routing in a 28.959 ns path. A wider ingress reduced the number of transfers while the gate still had to make its admission decision in a single validation cycle. The recorded flow used Yosys 0.33 and nextpnr-ecp5 0.6 with seed 1. These are post-route estimates for one device and seed. Physical-board timing was not measured.
 
 ## Setup and transport
 
-The C++ verifier measured a median **2.28 µs per setup** across nine batches on the [recorded host](README.md). The signed setup frame itself is 54 bytes and takes 54, 14 or 7 unstalled input beats. The RTL trusts the verdict sampled with its final beat. Setup is consumed locally. The order-latency probe starts after setup. Its clock counts exclude host cryptography and physical transport. All traffic used synthetic frames and a simulated receiver.
+The C++ verifier measured a median **2.28 µs per setup** across nine batches on an Intel Core i9-11900H under WSL2 with GCC 13.3 and OpenSSL 3.0.13. The signed setup frame itself is 54 bytes and takes 54, 14 or 7 unstalled input beats. The RTL trusts the verdict sampled with its final beat. Setup is consumed locally. The order-latency probe starts after setup. Its clock counts exclude host cryptography and physical transport. All traffic used synthetic frames and a simulated receiver.

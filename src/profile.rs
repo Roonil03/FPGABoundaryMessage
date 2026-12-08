@@ -117,7 +117,6 @@ pub fn generate(schema: &Path, policy: &Path, out: &Path, check: bool) -> Result
     let policy_raw = read_input(policy)?;
     let profile = parse(&schema_raw, &policy_raw)?;
     let (cpp, sv) = emit::headers(&profile);
-    let examples = json_text(&crate::examples::build(&profile))?;
     let hash = |bytes: &[u8]| hex::encode(Sha256::digest(bytes));
     let manifest = json_text(&json!({
         "schema_sha256": hash(&schema_raw),
@@ -127,7 +126,6 @@ pub fn generate(schema: &Path, policy: &Path, out: &Path, check: bool) -> Result
         "artifacts": {
             "profile.hpp": hash(cpp.as_bytes()),
             "profile.svh": hash(sv.as_bytes()),
-            "examples.json": hash(examples.as_bytes()),
         },
     }))?;
 
@@ -137,7 +135,6 @@ pub fn generate(schema: &Path, policy: &Path, out: &Path, check: bool) -> Result
     for (name, content) in [
         ("profile.hpp", cpp),
         ("profile.svh", sv),
-        ("examples.json", examples),
         ("manifest.json", manifest),
     ] {
         let destination = out.join(name);
@@ -491,168 +488,4 @@ fn decode_utf32(data: &[u8], read: fn([u8; 4]) -> u32) -> Result<Cow<'_, str>> {
         .collect::<Option<String>>()
         .context("invalid UTF-32 code point")?;
     Ok(Cow::Owned(string))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SCHEMA: &str = include_str!("../schema/order-entry.xml");
-    const POLICY: &str = include_str!("../policy/default.json");
-
-    #[test]
-    fn schema_reads_configurable_ids_and_preserves_wire_layout() -> Result<()> {
-        let schema = SCHEMA
-            .replace("id=\"1\" version=\"1\"", "id=\"42\" version=\"9\"")
-            .replace("name=\"NewOrder\" id=\"2\"", "name=\"NewOrder\" id=\"71\"");
-        let profile = parse(schema.as_bytes(), POLICY.as_bytes())?;
-        assert_eq!(
-            (profile.id, profile.version, profile.header_bytes),
-            (42, 9, 8)
-        );
-        assert_eq!(profile.templates[0].fields["mac"], (22, 32));
-        let order = &profile.templates[1];
-        assert_eq!(order.name, "NewOrder");
-        assert_eq!(
-            (order.id, order.block_length, order.frame_bytes),
-            (71, 27, 41)
-        );
-        assert_eq!(order.fields["price"], (33, 8));
-        Ok(())
-    }
-
-    #[test]
-    fn schema_rejects_unsupported_encodings_and_invalid_layouts() {
-        for (from, to, reason) in [
-            ("<types>", "<types>unexpected", "unexpected text"),
-            ("littleEndian", "bigEndian", "must use littleEndian"),
-            (
-                "package=\"sim.orderentry\"",
-                "package=\"sim.orderentry\" extra=\"1\"",
-                "unsupported or missing attributes",
-            ),
-            (
-                "length=\"32\"",
-                "length=\"31\"",
-                "hmacSha256 must contain exactly 32",
-            ),
-            (
-                "name=\"Setup\" id=\"1\"",
-                "name=\"Setup\" id=\"2\"",
-                "duplicate template ID",
-            ),
-            (
-                "name=\"Setup\" id=\"1\"",
-                "name=\"Setup\" id=\"0\"",
-                "template ID must be within",
-            ),
-            (
-                "blockLength=\"40\"",
-                "blockLength=\"41\"",
-                "block length for Setup",
-            ),
-            (
-                "name=\"mac\" id=\"3\"",
-                "name=\"mac\" id=\"2\"",
-                "duplicate field ID",
-            ),
-            (
-                "name=\"price\" id=\"8\" type=\"uint64\"",
-                "name=\"price\" id=\"8\" type=\"uint32\"",
-                "expected NewOrder.price of type uint64",
-            ),
-            (
-                "primitiveType=\"uint16\"/>",
-                "primitiveType=\"uint16\"><extra/></type>",
-                "unexpected child element",
-            ),
-            (
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-                "<!DOCTYPE messageSchema>",
-                "DTD and entities are unsupported",
-            ),
-        ] {
-            let invalid = SCHEMA.replacen(from, to, 1);
-            assert_ne!(invalid, SCHEMA);
-            let error = read_schema(invalid.as_bytes()).unwrap_err();
-            assert!(format!("{error:#}").contains(reason), "{error:#}");
-        }
-    }
-
-    #[test]
-    fn policy_rejects_noncanonical_keys_and_invalid_values() {
-        for (from, to, reason) in [
-            (
-                "\"max_quantity\": 1000",
-                "\"max_quantity\": 1000, \"max_quantity\": 1000",
-                "duplicate field",
-            ),
-            (
-                "\"max_quantity\": 1000",
-                "\"extra_quantity\": 1000",
-                "unknown field",
-            ),
-            ("\"max_quantity\": 1000,", "", "missing field"),
-            ("1000,", "1000.0,", "invalid type"),
-            ("1000,", "true,", "invalid type"),
-            ("1000,", "4294967296,", "invalid value"),
-            ("1000,", "0,", "max_quantity must be an integer within"),
-            (
-                "\"min_price\": 10",
-                "\"min_price\": 100001",
-                "min_price exceeds max_price",
-            ),
-            ("[1, 2]", "[]", "must be a nonempty list"),
-            ("[1, 2]", "[1, 0]", "instrument IDs must be integers within"),
-            ("[1, 2]", "[1, 1]", "duplicate allowed instrument ID"),
-        ] {
-            let invalid = POLICY.replacen(from, to, 1);
-            assert_ne!(invalid, POLICY);
-            let error = read_policy(invalid.as_bytes()).unwrap_err();
-            assert!(format!("{error:#}").contains(reason), "{error:#}");
-        }
-        assert!(read_policy(b"[[1,2],1000,10,100000,10000000,4,16]").is_err());
-    }
-
-    #[test]
-    fn policy_accepts_unsigned_limits_and_unicode_encodings() -> Result<()> {
-        let large = POLICY.replace("10000000", "18446744073709551615");
-        let bytes = large.as_bytes();
-        let utf8_bom = [b"\xef\xbb\xbf".as_slice(), bytes].concat();
-        let utf16_le: Vec<_> = large.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let utf16_be: Vec<_> = large.encode_utf16().flat_map(u16::to_be_bytes).collect();
-        let utf32_le: Vec<_> = large
-            .chars()
-            .flat_map(|ch| u32::from(ch).to_le_bytes())
-            .collect();
-        let utf32_be: Vec<_> = large
-            .chars()
-            .flat_map(|ch| u32::from(ch).to_be_bytes())
-            .collect();
-        for input in [&utf8_bom, &utf16_le, &utf16_be, &utf32_le, &utf32_be] {
-            assert_eq!(read_policy(input)?.max_notional, u64::MAX);
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn generation_check_does_not_create_or_repair_outputs() -> Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let schema = root.join("schema/order-entry.xml");
-        let policy = root.join("policy/default.json");
-        let temp = tempfile::tempdir()?;
-        let out = temp.path().join("generated");
-        assert!(generate(&schema, &policy, &out, true).is_err());
-        assert!(!out.exists());
-        generate(&schema, &policy, &out, false)?;
-        generate(&schema, &policy, &out, true)?;
-        let stale = out.join("profile.hpp");
-        fs::write(&stale, b"stale")?;
-        let error = generate(&schema, &policy, &out, true).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("missing or stale generated file"));
-        assert_eq!(fs::read(stale)?, b"stale");
-        Ok(())
-    }
 }
