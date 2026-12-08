@@ -38,9 +38,11 @@ Random frames and timing probes use the configured schema identifiers and policy
 
 Run the tooling regression tests with `cargo test --locked`. For the RTL safety proof, install Yosys and run `cargo run --locked -- prove`. It checks complete-frame admission, authentication and risk prerequisites, absence of output under kill or reset, and byte preservation under backpressure. The proof assumes a trusted setup-verification result and the input ready/valid contract. The optional `cover --depth N` command asks Yosys for a witness for each of the four cover points within the specified cycle bound.
 
-## Simulated performance
+## Choose an input width
 
-With the default policy, one input byte per clock, no stalls, and three consecutive 41-byte new orders after setup, Icarus measured **42 cycles from the first input handshake to the output handshake**. Successive deliveries were **43 cycles apart**, or 41/43 input payload bytes per cycle including headers. Each output handshake transfers one whole frame. The benchmark excludes setup verification and assumes the three orders fit the rate window. No FPGA clock or board timing has been measured.
+The original `boundary_gate` takes one byte per input handshake. `boundary_gate_wide` takes 1, 4, or 8 bytes when `DATA_WIDTH` is 8, 32, or 64. Put the first wire byte in the low lane and use `in_keep` to mark consecutive valid bytes in the final beat. The output transfers a complete admitted frame in one handshake. The [architecture](docs/architecture.md) defines the framing, stall, reset and kill behavior.
+
+The [width comparison](benchmarks/comparison.md) reports cycles for a 41-byte order, delivery spacing, and results for a seeded 10,000-frame stream. It also compares logic use and post-route timing on the Lattice ECP5. The [simulation commands](benchmarks/simulation.md), [synthesis flow](synth/README.md) and [host setup measurements](benchmarks/README.md) reproduce each part independently.
 
 ## Files
 
