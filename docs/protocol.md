@@ -52,4 +52,4 @@ The first matching check supplies the reason. Numeric values are defined in the 
 
 ## Regeneration
 
-Run `cargo run --locked -- generate` after editing the schema or policy. Run `cargo run --locked -- generate --check` to verify the checked-in output. The [manifest](../generated/manifest.json) records SHA-256 hashes of the exact schema and policy input bytes and the generated outputs. The [examples](../generated/examples.json) include synthetic wire data, expected decisions, output stalls, and selected state checks. Each case starts after a hard reset.
+Run `cargo run --locked -- generate` after editing the schema or policy. Run `cargo run --locked -- generate --check` to verify the checked-in output. The [manifest](../generated/manifest.json) records SHA-256 hashes of the exact schema and policy input bytes and the generated outputs. The [frame contract](../text-context.md) describes how to generate independent local cases.

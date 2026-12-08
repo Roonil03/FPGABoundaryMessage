@@ -1,6 +1,6 @@
 # Container image
 
-The Linux `amd64` image includes the native C++ stream filter, the Rust command-line tools, the source tree used by the simulator and proof, and their local build dependencies. Use Bash on Linux or under WSL on Windows for the binary examples below.
+The Linux `amd64` image includes the native C++ stream filter, the Rust profile and sample commands, synthesizable RTL, and the public source tree. Use Bash on Linux or under WSL on Windows for the binary examples below.
 
 ## Pull or build
 
@@ -34,34 +34,16 @@ wc -c < accepted.bin
 
 The sample sends a signed setup, one order and one cancel from the bundled synthetic profile. The two admitted SOFH frames total 67 bytes.
 
-## Run verification offline
+## Generate a profile offline
 
-Use the same `offline` Bash array from above. The working tree is at `/opt/boundary-gate` and belongs to root. The image runs as UID and GID `10001`. The simulation creates its scratch directory under `/tmp`, which is fresh for each invocation when using the flags above. Generation that writes files takes an explicit writable `--out-dir`.
+The image runs as UID and GID `10001`. With the `offline` Bash array above, use the read-only source tree to verify the bundled profile or write generated headers under the writable temporary directory.
 
 ```sh
 "${offline[@]}" --entrypoint boundary-gate "$image" generate --check
-"${offline[@]}" --entrypoint boundary-gate "$image" simulate --seed 17 --groups 4
-"${offline[@]}" --entrypoint boundary-gate "$image" prove
+"${offline[@]}" --entrypoint boundary-gate "$image" generate --out-dir /tmp/generated
 ```
 
-The wide-input benchmark uses the same offline image. From the source checkout, mount the historical byte gate to compare all widths against both the original RTL and the C++ reference.
-
-```sh
-mkdir -p build
-git show 17f495f:rtl/boundary_gate.sv > build/original-byte.sv
-"${offline[@]}" --mount "type=bind,src=$PWD/build/original-byte.sv,dst=/opt/boundary-gate/rtl/original-byte.sv,readonly" \
-  --entrypoint boundary-gate "$image" simulate --benchmark --seed 20261128 \
-  --legacy-rtl rtl/original-byte.sv
-```
-
-To verify regenerated files in the same container, use the same output directory for both commands.
-
-```sh
-"${offline[@]}" --entrypoint /bin/sh "$image" -ec '
-  boundary-gate generate --out-dir /tmp/generated
-  boundary-gate simulate --out-dir /tmp/generated --seed 17 --groups 4
-'
-```
+See the [public frame contract](../text-context.md) for creating independent verification cases.
 
 ## Publishing
 

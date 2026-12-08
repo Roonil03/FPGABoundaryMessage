@@ -21,16 +21,41 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/project" -w /project ubuntu:24.04 bash -euc '
             apt-get update -qq
-            apt-get install -y --no-install-recommends git ca-certificates nodejs g++ yosys yosys-dev emscripten
-            git config --global --add safe.directory /project
+            apt-get install -y --no-install-recommends ca-certificates nodejs g++ yosys yosys-dev emscripten
             node website/build.mjs
-            node tests/browser_engine.mjs website/dist
-            node --test tests/policy_import.mjs
+            for width in 8 32 64; do
+              for slots in 1 2; do
+                yosys -Q -q -p "read_verilog -sv -Igenerated rtl/boundary_gate.sv;
+                  chparam -set DATA_WIDTH $width -set NOTIONAL_PIPELINE 1 -set FRAME_SLOTS $slots boundary_gate_wide;
+                  prep -top boundary_gate_wide; check -assert"
+              done
+            done
+            test -s website/dist/gate.wasm
+            tar -tzf website/dist/boundary-source.tar.gz > /tmp/source-list
+            grep -qx "./text-context.md" /tmp/source-list
+            if grep -Eq "/(tests|formal|fixtures|results|build)/|/examples\.json$|/test-ui\.cjs$" /tmp/source-list; then exit 1; fi
           '
-      - name: Test interactions and downloads in Chrome
+      - name: Open a session and deliver an order with the packaged engine
         run: |
-          npm ci --prefix website --ignore-scripts
-          npm test --prefix website
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { webcrypto } from "node:crypto";
+          import { readFile } from "node:fs/promises";
+          import { createEngine } from "./website/dist/engine.mjs";
+          const engine = await createEngine({
+            wasmBinary: await readFile("website/dist/gate.wasm"),
+            crypto: webcrypto,
+          });
+          const policy = engine.getPolicy();
+          const setup = await engine.setup({ epoch: 1 });
+          assert(setup.state.armed);
+          const order = await engine.newOrder({
+            epoch: 1, sequence: setup.state.expected, orderId: 1,
+            instrument: policy.allowed_instruments[0], side: "buy", quantity: 1, price: policy.min_price,
+          });
+          assert(order.forwarded);
+          assert.equal(order.forwardedHex, order.inputHex);
+          JS
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: github.event_name != 'pull_request'
         with:

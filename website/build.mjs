@@ -1,52 +1,33 @@
 import { execFileSync } from "node:child_process";
-import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Build from this checkout regardless of the caller's working directory.
 const website = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(website);
-const benchmarkSources = [
-  "benchmarks/comparison.md", "benchmarks/simulation.md", "benchmarks/wide-simulation.txt",
-  "benchmarks/README.md", "benchmarks/setup.cpp", "benchmarks/setup-host.csv",
-  "synth/README.md", "synth/measure_ecp5.sh", "synth/summarize_ecp5.jq", "synth/ecp5.lpf",
-  "synth/placement_harness.sv", "synth/results/summary.json",
-  ...[8, 32, 64].map(width => `synth/results/nextpnr-${width}.json`),
-];
 const stage = await mkdtemp(path.join(website, ".stage-"));
 const destination = path.join(website, "dist");
 const runtimeFiles = ["index.html", "styles.css", "workbench.mjs", "engine.mjs", "policy-import.mjs"];
-const roots = ["rtl", "generated", "schema", "policy", "src", "tests", "formal", "model", "docs", "website"];
-const topLevel = ["Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "Dockerfile", ".dockerignore",
-  ".gitattributes", ".gitignore", ".github/workflows/pages.yml", ".github/workflows/container.yml", ...benchmarkSources];
-const allowed = /\.(rs|cpp|hpp|sv|svh|md|json|xml|mjs|cjs|sh|html|css|svg)$/;
+// Publish the production sources explicitly. Local verification files can coexist in this checkout.
+const files = [
+  "Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "Dockerfile", ".dockerignore", ".gitattributes", ".gitignore",
+  ".github/workflows/container.yml", ".github/workflows/pages.yml", "text-context.md",
+  "benchmarks/comparison.md", "benchmarks/pipeline-timing.md", "benchmarks/buffering.md",
+  "docs/architecture.md", "docs/browser-engine.md", "docs/container.md", "docs/native.md", "docs/protocol.md", "docs/threat-model.md",
+  "generated/manifest.json", "generated/profile.hpp", "generated/profile.svh", "model/CMakeLists.txt",
+  "model/auth.cpp", "model/auth.hpp", "model/filter.cpp", "model/gate.cpp", "model/gate.hpp",
+  "policy/default.json", "rtl/boundary_gate.sv", "schema/order-entry.xml",
+  "src/emit.rs", "src/main.rs", "src/profile.rs", "src/wire.rs",
+  "website/.gitignore", "website/README.md", "website/build-engine.sh", "website/build.mjs", "website/engine-bridge.cpp",
+  ...runtimeFiles.map(name => `website/${name}`),
+].sort();
 
 try {
   execFileSync("bash", [path.join(website, "build-engine.sh"), stage], { cwd: root, stdio: "inherit" });
   for (const name of runtimeFiles) await copyFile(path.join(website, name), path.join(stage, name));
 
-  // The downloadable archive carries its inventory so it also builds outside Git.
-  let tracked;
-  try {
-    tracked = JSON.parse(await readFile(path.join(root, "index.json"), "utf8"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    tracked = execFileSync("git", ["ls-files", "-z", "--", ...roots, ...topLevel], { cwd: root })
-      .toString("utf8").split("\0").filter(Boolean);
-  }
-  const files = tracked.filter(name => {
-    if (topLevel.includes(name)) return true;
-    const parts = name.split("/");
-    return roots.includes(parts[0]) && parts.length === 2 && /^[a-zA-Z0-9_.-]+$/.test(parts[1])
-      && (name === "model/CMakeLists.txt" || name === "website/.gitignore" || allowed.test(name));
-  }).sort();
-  for (const required of ["rtl/boundary_gate.sv", "model/filter.cpp", "website/engine.mjs", "website/index.html", "Cargo.lock"]) {
-    if (!files.includes(required)) throw new Error(`Missing source file: ${required}`);
-  }
   const source = path.join(stage, "source");
-  for (const required of benchmarkSources) {
-    if (!files.includes(required)) throw new Error(`Missing benchmark source: ${required}`);
-  }
   for (const name of files) {
     const input = path.join(root, name);
     if (!(await lstat(input)).isFile()) throw new Error(`Cannot publish non-regular source: ${name}`);
