@@ -3,6 +3,10 @@
 !Cargo.lock
 !LICENSE
 !README.md
+!benchmarks/*.cpp
+!benchmarks/*.csv
+!benchmarks/*.md
+!benchmarks/*.txt
 !docs/*.md
 !formal/*.sv
 !formal/*.svh
@@ -17,5 +21,11 @@
 !rtl/*.sv
 !schema/order-entry.xml
 !src/*.rs
+!synth/*.jq
+!synth/*.lpf
+!synth/*.md
+!synth/*.sh
+!synth/*.sv
+!synth/results/*.json
 !tests/*.rs
 !tests/*.sv

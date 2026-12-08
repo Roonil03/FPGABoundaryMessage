@@ -6,3 +6,5 @@ Cargo.lock text eol=lf
 schema/*.xml text eol=lf
 policy/*.json text eol=lf
 generated/* text eol=lf
+synth/*.jq text eol=lf
+synth/results/*.json text eol=lf

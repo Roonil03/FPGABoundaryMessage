@@ -63,6 +63,22 @@ jobs:
               'gate-filter output differs from the two original admitted frames'
           PY
 
+      - name: Check out the original byte gate for parity
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 17f495f5a8ac1ad0222877d9666063be6f19c7b4
+          path: .work/byte-baseline
+          sparse-checkout: rtl
+          persist-credentials: false
+      - name: Compare all widths with the original RTL and C++ reference
+        shell: bash
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m,mode=1777 \
+            --mount "type=bind,src=$PWD/.work/byte-baseline/rtl/boundary_gate.sv,dst=/opt/boundary-gate/rtl/original-byte.sv,readonly" \
+            --entrypoint boundary-gate boundary-gate:ci simulate --benchmark \
+            --seed 20261128 --legacy-rtl rtl/original-byte.sv
+
   publish:
     if: >-
       (github.event_name == 'push' && (github.ref == 'refs/heads/main' ||

@@ -58,6 +58,12 @@ enum Command {
         seed: u64,
         #[arg(long, default_value_t = 40)]
         groups: u32,
+        /// Replay 10,000 seeded frames at three backpressure rates on all datapath widths.
+        #[arg(long, conflicts_with = "groups")]
+        benchmark: bool,
+        /// Source file defining the original byte gate for benchmark comparison.
+        #[arg(long, requires = "benchmark")]
+        legacy_rtl: Option<PathBuf>,
     },
     /// Prove the gate's safety assertions by temporal induction.
     Prove,
@@ -87,10 +93,17 @@ fn main() -> Result<()> {
             inputs,
             seed,
             groups,
+            benchmark,
+            legacy_rtl,
         } => {
             let (schema, policy, generated) = inputs.paths(root);
             let profile = profile::generate(&schema, &policy, &generated, true)?;
-            simulation::run(root, &generated, &profile, seed, groups)
+            let mode = if benchmark {
+                simulation::Mode::Benchmark { legacy_rtl }
+            } else {
+                simulation::Mode::Legacy { groups }
+            };
+            simulation::run(root, &generated, &profile, seed, mode)
         }
         Command::Prove => formal::prove(root),
         Command::Sample { schema, policy } => {

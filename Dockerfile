@@ -1,5 +1,6 @@
 FROM scratch AS project
 COPY Cargo.toml Cargo.lock LICENSE README.md /
+COPY benchmarks/ /benchmarks/
 COPY docs/ /docs/
 COPY formal/ /formal/
 COPY generated/ /generated/
@@ -8,6 +9,7 @@ COPY policy/ /policy/
 COPY rtl/ /rtl/
 COPY schema/ /schema/
 COPY src/ /src/
+COPY synth/ /synth/
 COPY tests/ /tests/
 
 FROM rust:1.91-bookworm AS build

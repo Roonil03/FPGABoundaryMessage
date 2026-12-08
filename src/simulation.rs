@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{bail, ensure, Context, Result};
 use rand::{rngs::StdRng, seq::SliceRandom, Rng, RngCore, SeedableRng};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use crate::profile::{Profile, REASONS};
 use crate::wire::{Order, Wire};
@@ -47,12 +48,32 @@ impl Interruption {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Transport {
+    #[default]
+    Regular = 0,
+    DirtyPadding = 1,
+    ZeroFinal = 2,
+    SparseFinal = 3,
+    PartialNonFinal = 4,
+}
+
+impl Transport {
+    fn malformed(self) -> bool {
+        matches!(
+            self,
+            Self::ZeroFinal | Self::SparseFinal | Self::PartialNonFinal
+        )
+    }
+}
+
 #[derive(Default)]
 struct Frame {
     bytes: Vec<u8>,
-    stall_cycles: u8,
+    stall_cycles: u32,
     bubbles: bool,
     interruption: Interruption,
+    transport: Transport,
     reason: Option<u8>,
     forwarded: Option<bool>,
 }
@@ -174,7 +195,7 @@ fn read_examples(path: &Path) -> Result<Vec<Event>> {
                         .with_context(|| format!("decoding {} frame", case.name))?,
                     reason: Some(reason_code(&reason)?),
                     forwarded: Some(forwarded),
-                    stall_cycles,
+                    stall_cycles: u32::from(stall_cycles),
                     ..Frame::default()
                 }),
                 ExampleOperation::Reset => Operation::Control(Control::Reset),
@@ -267,7 +288,7 @@ fn append_random_sessions(events: &mut Vec<Event>, profile: &Profile, seed: u64,
             }
             let frame = Frame {
                 bytes: bytes.clone(),
-                stall_cycles: rng.gen_range(0..6),
+                stall_cycles: u32::from(rng.gen_range(0_u8..6)),
                 bubbles: sequence % 2 == 1,
                 ..Frame::default()
             };
@@ -323,6 +344,129 @@ fn append_probes(events: &mut Vec<Event>, profile: &Profile) -> Result<()> {
     Ok(())
 }
 
+fn append_transport_probes(events: &mut Vec<Event>, profile: &Profile) -> Result<()> {
+    let wire = Wire::new(profile);
+    let name = "transport";
+    let bad_length = reason_code("FRAME_LENGTH")?;
+    events.push(Event::control(name, Control::Reset));
+    events.push(Event::frame(name, wire.setup(1)));
+    for (name, transport, bytes) in [
+        (
+            "zero-final-mask",
+            Transport::ZeroFinal,
+            wire.heartbeat(1, 1),
+        ),
+        (
+            "sparse-final-mask",
+            Transport::SparseFinal,
+            wire.heartbeat(1, 1),
+        ),
+        (
+            "partial-nonfinal-mask",
+            Transport::PartialNonFinal,
+            wire.heartbeat(1, 1),
+        ),
+        ("65-byte-oversize", Transport::Regular, vec![0xa5; 65]),
+        ("129-byte-oversize", Transport::Regular, vec![0x5a; 129]),
+    ] {
+        events.push(Event::new(
+            name,
+            Operation::Frame(Frame {
+                bytes,
+                transport,
+                reason: Some(bad_length),
+                forwarded: Some(false),
+                ..Frame::default()
+            }),
+        ));
+    }
+    // Reuse sequence 1, proving the malformed attempts did not consume it.
+    // The new order ends in one byte at widths 32 and 64. If orders cannot
+    // be admitted, use a valid heartbeat to check the same parser behavior.
+    let admit = benchmark_count(profile) != 0;
+    let bytes = if admit {
+        wire.order(1, 1, wire.default_order(1))
+    } else {
+        wire.heartbeat(1, 1)
+    };
+    events.push(Event::new(
+        "dirty-padding",
+        Operation::Frame(Frame {
+            bytes,
+            transport: Transport::DirtyPadding,
+            stall_cycles: 4,
+            reason: Some(reason_code("OK")?),
+            forwarded: Some(admit),
+            ..Frame::default()
+        }),
+    ));
+    Ok(())
+}
+
+const RANDOM_FRAMES: usize = 10_000;
+const STALL_SEED_XOR: u64 = 0x6a09_e667_f3bc_c909;
+
+struct Replay {
+    start: usize,
+    // Each frame's independent RNG stream supplies one uniform draw per output attempt.
+    frame_seeds: Vec<Option<u64>>,
+}
+
+impl Replay {
+    fn stall_cycles(&self, index: usize, rate: u32) -> Option<u32> {
+        let seed = self
+            .frame_seeds
+            .get(index.checked_sub(self.start)?)?
+            .as_ref()?;
+        let mut rng = StdRng::seed_from_u64(*seed);
+        let mut cycles = 0;
+        while rng.gen_ratio(rate, 100) {
+            cycles += 1;
+        }
+        Some(cycles)
+    }
+}
+
+fn append_benchmark_corpus(
+    events: &mut Vec<Event>,
+    profile: &Profile,
+    seed: u64,
+) -> Result<Replay> {
+    let start = events.len();
+    // Each group emits at least one setup, 25 session frames and one malformed frame.
+    append_random_sessions(events, profile, seed, RANDOM_FRAMES.div_ceil(27) as u32);
+    let end = events[start..]
+        .iter()
+        .enumerate()
+        .filter_map(|(index, event)| {
+            matches!(event.operation, Operation::Frame(_)).then_some(index)
+        })
+        .nth(RANDOM_FRAMES - 1)
+        .context("benchmark corpus contains fewer than 10,000 frames")?;
+    events.truncate(start + end + 1);
+
+    let mut frame_seeder = StdRng::seed_from_u64(seed ^ STALL_SEED_XOR);
+    let mut corpus = Sha256::new();
+    let mut frame_seeds = Vec::new();
+    for event in &events[start..] {
+        match &event.operation {
+            Operation::Control(control) => {
+                frame_seeds.push(None);
+                writeln!(&mut corpus, "{}", control.command())?;
+            }
+            Operation::Frame(frame) => {
+                frame_seeds.push(Some(frame_seeder.next_u64()));
+                writeln!(&mut corpus, "FRAME {}", hex::encode(&frame.bytes))?;
+            }
+        }
+    }
+    println!(
+        "Corpus: {RANDOM_FRAMES} synthetic frames, seed {seed}, SHA-256 {:x}.",
+        corpus.finalize()
+    );
+    Ok(Replay { start, frame_seeds })
+}
+
 struct TraceLayout {
     model_rows: usize,
     rtl_rows: usize,
@@ -334,13 +478,14 @@ fn write_inputs(
     wire: &Wire<'_>,
     mut commands: impl Write,
     mut trace: impl Write,
+    replay: Option<(&Replay, u32)>,
 ) -> Result<TraceLayout> {
     let mut layout = TraceLayout {
         model_rows: 0,
         rtl_rows: 0,
         model_indexes: Vec::with_capacity(events.len()),
     };
-    for event in events {
+    for (index, event) in events.iter().enumerate() {
         match &event.operation {
             Operation::Control(control) => {
                 writeln!(commands, "{}", control.command())?;
@@ -349,7 +494,11 @@ fn write_inputs(
             }
             Operation::Frame(frame) => {
                 if frame.interruption != Interruption::MissingLast {
-                    let hex = if frame.bytes.is_empty() {
+                    let hex = if frame.transport.malformed() {
+                        // The C++ model takes byte strings. A short invalid frame models
+                        // the transport rejection independently of the RTL mask parser.
+                        "00".to_owned()
+                    } else if frame.bytes.is_empty() {
                         "-".to_owned()
                     } else {
                         hex::encode(&frame.bytes)
@@ -362,14 +511,18 @@ fn write_inputs(
                     layout.model_rows += 1;
                 }
                 if event.has_rtl_row() {
+                    let stalls = replay
+                        .and_then(|(replay, rate)| replay.stall_cycles(index, rate))
+                        .unwrap_or(frame.stall_cycles);
                     write!(
                         trace,
-                        "3 {} {} {} {} {}",
+                        "3 {} {} {} {} {} {}",
                         frame.bytes.len(),
                         u8::from(wire.authentication(&frame.bytes)),
-                        frame.stall_cycles,
+                        stalls,
                         u8::from(frame.bubbles),
-                        frame.interruption as u8
+                        frame.interruption as u8,
+                        frame.transport as u8
                     )?;
                     for byte in &frame.bytes {
                         write!(trace, " {byte:02x}")?;
@@ -444,7 +597,19 @@ impl<'a> Decision<'a> {
 struct Measurements {
     frames: usize,
     delivered: usize,
-    timings: Vec<(i64, i64)>,
+    timings: Vec<Timing>,
+    replay_delivered: usize,
+    replay_blocked: usize,
+    replay_stalled: usize,
+    replay_max_blocked: usize,
+    replay_start: Option<i64>,
+    replay_end: i64,
+}
+
+struct Timing {
+    first: i64,
+    output: i64,
+    input_beats: usize,
 }
 
 fn compare(
@@ -452,6 +617,8 @@ fn compare(
     layout: &TraceLayout,
     reference: &str,
     rtl: &str,
+    width: usize,
+    replay: Option<(&Replay, u32)>,
 ) -> Result<Measurements> {
     let reference: Vec<_> = reference.lines().collect();
     let rows: Vec<_> = rtl
@@ -473,7 +640,7 @@ fn compare(
 
     let mut rows = rows.into_iter();
     let mut measurements = Measurements::default();
-    for (event, &index) in events.iter().zip(&layout.model_indexes) {
+    for (event_index, (event, &index)) in events.iter().zip(&layout.model_indexes).enumerate() {
         let operation = match event.operation {
             Operation::Control(control) => control.command(),
             Operation::Frame(_) => "FRAME",
@@ -523,8 +690,8 @@ fn compare(
             let row = rows.next().context("missing RTL row")?;
             let fields: Vec<_> = row.split_whitespace().collect();
             ensure!(
-                fields.len() == 10,
-                "expected 10 RTL fields, saw {}",
+                fields.len() == 13,
+                "expected 13 RTL fields, saw {}",
                 fields.len()
             );
             let actual = Decision::parse(&fields[..8]).context("reading RTL decision")?;
@@ -532,7 +699,56 @@ fn compare(
                 actual == expected,
                 "\nreference {expected:?}\nRTL       {actual:?}"
             );
-            measurements.frames += usize::from(matches!(event.operation, Operation::Frame(_)));
+            let input_beats: usize = fields[10]
+                .parse()
+                .context("invalid input handshake count")?;
+            let blocked: usize = fields[11].parse().context("invalid blocked edge count")?;
+            if let Operation::Frame(frame) = &event.operation {
+                measurements.frames += 1;
+                let lanes = width.max(8) / 8;
+                let fallback = frame.transport.malformed()
+                    && (width == 0 || (lanes == 1 && frame.transport != Transport::ZeroFinal));
+                let expected = if fallback {
+                    1
+                } else {
+                    frame.bytes.len().div_ceil(lanes)
+                };
+                ensure!(
+                    input_beats == expected,
+                    "{input_beats} input transfers, expected {expected}"
+                );
+                if let Some(stall) =
+                    replay.and_then(|(replay, rate)| replay.stall_cycles(event_index, rate))
+                {
+                    let delivered = actual.delivered != "-";
+                    let expected = if delivered { stall as usize } else { 0 };
+                    ensure!(
+                        blocked == expected,
+                        "{blocked} blocked eligible edges, expected {expected}"
+                    );
+                    measurements.replay_delivered += usize::from(delivered);
+                    measurements.replay_stalled += usize::from(blocked != 0);
+                    measurements.replay_blocked += blocked;
+                    measurements.replay_max_blocked = measurements.replay_max_blocked.max(blocked);
+                    let first = fields[8]
+                        .parse()
+                        .context("invalid first input handshake cycle")?;
+                    let end = fields[12]
+                        .parse()
+                        .context("invalid frame completion cycle")?;
+                    ensure!(
+                        first >= 0 && end >= first,
+                        "invalid replay frame timing {first} to {end}"
+                    );
+                    measurements.replay_start.get_or_insert(first);
+                    measurements.replay_end = end;
+                }
+            } else {
+                ensure!(
+                    input_beats == 0 && blocked == 0,
+                    "unexpected handshake during control event"
+                );
+            }
             if actual.delivered != "-" {
                 measurements.delivered += 1;
                 if event.name == "latency" {
@@ -546,7 +762,12 @@ fn compare(
                         start >= 0 && end >= start,
                         "invalid handshake timing {start} to {end}"
                     );
-                    measurements.timings.push((start, end));
+                    ensure!(blocked == 0, "timing sample experienced backpressure");
+                    measurements.timings.push(Timing {
+                        first: start,
+                        output: end,
+                        input_beats,
+                    });
                 }
             }
             Ok(())
@@ -561,6 +782,7 @@ fn print_measurements(measurements: Measurements, events: usize, profile: &Profi
         frames,
         delivered,
         timings,
+        ..
     } = measurements;
     ensure!(
         timings.len() == benchmark_count(profile),
@@ -575,11 +797,20 @@ fn print_measurements(measurements: Measurements, events: usize, profile: &Profi
         return Ok(());
     }
 
-    let latency: Vec<_> = timings.iter().map(|(start, end)| end - start).collect();
+    let latency: Vec<_> = timings
+        .iter()
+        .map(|timing| timing.output - timing.first)
+        .collect();
     let intervals: Vec<_> = timings
         .windows(2)
-        .map(|pair| pair[1].1 - pair[0].1)
+        .map(|pair| pair[1].output - pair[0].output)
         .collect();
+    for pair in timings.windows(2) {
+        ensure!(
+            pair[1].first == pair[0].output + 1,
+            "idle edge between consecutive timing frames"
+        );
+    }
     let order = profile
         .templates
         .iter()
@@ -589,6 +820,11 @@ fn print_measurements(measurements: Measurements, events: usize, profile: &Profi
         "{}-byte new orders, no stalls: first input to output handshake {latency:?} cycles.",
         order.frame_bytes
     );
+    let samples: Vec<_> = timings
+        .iter()
+        .map(|timing| (timing.first, timing.output, timing.input_beats))
+        .collect();
+    println!("Timing samples (first input edge, output edge, input transfers): {samples:?}.");
     if intervals.is_empty() {
         println!("Throughput interval unavailable: policy permits only one consecutive admission.");
     } else {
@@ -611,6 +847,8 @@ fn run_comparison(
     build: &Path,
     profile: &Profile,
     events: &[Event],
+    replay: Option<&Replay>,
+    legacy_rtl: Option<&Path>,
 ) -> Result<()> {
     let model = build.join(if cfg!(windows) {
         "gate_reference.exe"
@@ -641,65 +879,178 @@ fn run_comparison(
         "C++ reference build (c++)",
     )?;
 
-    run_command(
-        Command::new("iverilog")
-            .current_dir(root)
-            .args(["-g2012", "-I"])
-            .arg(out)
-            .args(["-s", "stream_tb", "-o"])
-            .arg(build.join("stream.vvp"))
-            .args(["rtl/boundary_gate.sv", "tests/stream_tb.sv"]),
-        "RTL build (iverilog)",
-    )?;
-
+    let widths: &[usize] = if replay.is_some() {
+        &[0, 8, 32, 64]
+    } else {
+        &[0]
+    };
+    for &width in widths {
+        let source =
+            if width == 0 { legacy_rtl } else { None }.unwrap_or(Path::new("rtl/boundary_gate.sv"));
+        run_command(
+            Command::new("iverilog")
+                .current_dir(root)
+                .args(["-g2012", "-I"])
+                .arg(out)
+                .args(["-s", "stream_tb"])
+                .arg(format!("-Pstream_tb.WIDTH={width}"))
+                .arg("-o")
+                .arg(build.join(format!("stream-{width}.vvp")))
+                .arg(source)
+                .arg("tests/stream_tb.sv"),
+            &format!("RTL build for width {width} (iverilog)"),
+        )?;
+    }
     let commands = build.join("commands.txt");
-    let reference = build.join("reference.txt");
-    let layout = write_inputs(
-        events,
-        &Wire::new(profile),
-        BufWriter::new(File::create(&commands)?),
-        BufWriter::new(File::create(build.join("trace.txt"))?),
-    )
-    .context("writing the model commands and stream trace")?;
-    run_command(
-        Command::new(model)
-            .current_dir(build)
-            .stdin(File::open(commands)?)
-            .stdout(File::create(&reference)?),
-        "C++ reference",
-    )?;
+    let reference_path = build.join("reference.txt");
+    let mut reference = String::new();
+    let rates: &[u32] = if replay.is_some() { &[0, 5, 20] } else { &[0] };
+    for &rate in rates {
+        let trace = format!("trace-{rate}.txt");
+        let replay_run = replay.map(|replay| (replay, rate));
+        let layout = write_inputs(
+            events,
+            &Wire::new(profile),
+            BufWriter::new(File::create(&commands)?),
+            BufWriter::new(File::create(build.join(&trace))?),
+            replay_run,
+        )
+        .context("writing the model commands and stream trace")?;
+        if rate == 0 {
+            run_command(
+                Command::new(&model)
+                    .current_dir(build)
+                    .stdin(File::open(&commands)?)
+                    .stdout(File::create(&reference_path)?),
+                "C++ reference",
+            )?;
+            reference =
+                fs::read_to_string(&reference_path).context("reading reference decisions")?;
+            if replay.is_some() {
+                println!(
+                    "C++ reference decision and state SHA-256 {:x}.",
+                    Sha256::digest(&reference)
+                );
+                if let Some(path) = legacy_rtl {
+                    let source = fs::read(path).context("reading original byte RTL")?;
+                    println!("Original byte RTL SHA-256 {:x}.", Sha256::digest(source));
+                }
+            }
+        }
 
+        for &width in widths {
+            let name = match (width, legacy_rtl) {
+                (0, Some(_)) => "original byte RTL".to_owned(),
+                (0, None) => "byte wrapper".to_owned(),
+                _ => format!("{width}-bit wide RTL"),
+            };
+            let measurements = run_rtl(
+                build, &trace, width, events, &layout, &reference, replay_run,
+            )
+            .with_context(|| format!("{name}, {rate}% replay stall rate"))?;
+            if replay.is_some() {
+                let Measurements {
+                    replay_delivered,
+                    replay_blocked,
+                    replay_stalled,
+                    replay_max_blocked,
+                    replay_start,
+                    replay_end,
+                    ..
+                } = measurements;
+                let workload_cycles =
+                    replay_end - replay_start.context("no random frame transfer")? + 1;
+                let eligible = replay_delivered + replay_blocked;
+                let observed = if eligible == 0 {
+                    0.0
+                } else {
+                    100.0 * replay_blocked as f64 / eligible as f64
+                };
+                println!(
+                    "{name}, {rate}% target: {RANDOM_FRAMES} compared frames, {replay_delivered} delivered, \
+                     {replay_blocked}/{eligible} eligible edges blocked ({observed:.3}%), \
+                     {replay_stalled} frames stalled, maximum {replay_max_blocked} consecutive blocked edges, \
+                     {workload_cycles} workload cycles."
+                );
+            }
+            if rate == 0 {
+                print_measurements(measurements, layout.rtl_rows, profile)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn run_rtl(
+    build: &Path,
+    trace: &str,
+    width: usize,
+    events: &[Event],
+    layout: &TraceLayout,
+    reference: &str,
+    replay: Option<(&Replay, u32)>,
+) -> Result<Measurements> {
     let rtl = Command::new("vvp")
         .current_dir(build)
-        .args(["stream.vvp", "+TRACE=trace.txt"])
+        .arg(format!("stream-{width}.vvp"))
+        .arg(format!("+TRACE={trace}"))
         .stderr(Stdio::inherit())
         .output()
         .context("starting RTL simulator (vvp)")?;
+    fs::write(build.join(format!("rtl-{width}-{trace}")), &rtl.stdout)?;
     let rtl_stdout = String::from_utf8_lossy(&rtl.stdout);
     if !rtl.status.success() {
         let lines: Vec<_> = rtl_stdout.lines().collect();
         let tail = lines[lines.len().saturating_sub(4)..].join("\n");
         bail!("RTL simulator (vvp) exited with {}\n{tail}", rtl.status);
     }
-    let reference = fs::read_to_string(reference).context("reading reference decisions")?;
-    let measurements = compare(events, &layout, &reference, &rtl_stdout)?;
-    print_measurements(measurements, layout.rtl_rows, profile)
+    compare(events, layout, reference, &rtl_stdout, width, replay)
 }
 
-pub fn run(root: &Path, out: &Path, profile: &Profile, seed: u64, groups: u32) -> Result<()> {
+pub enum Mode {
+    Legacy { groups: u32 },
+    Benchmark { legacy_rtl: Option<PathBuf> },
+}
+
+pub fn run(root: &Path, out: &Path, profile: &Profile, seed: u64, mode: Mode) -> Result<()> {
     let out = out
         .canonicalize()
         .with_context(|| format!("locating {}", out.display()))?;
     let mut events = read_examples(&out.join("examples.json"))?;
-    append_random_sessions(&mut events, profile, seed, groups);
-    append_probes(&mut events, profile)?;
+    let (replay, legacy_rtl) = match mode {
+        Mode::Legacy { groups } => {
+            append_random_sessions(&mut events, profile, seed, groups);
+            append_probes(&mut events, profile)?;
+            (None, None)
+        }
+        Mode::Benchmark { legacy_rtl } => {
+            append_probes(&mut events, profile)?;
+            append_transport_probes(&mut events, profile)?;
+            let replay = append_benchmark_corpus(&mut events, profile, seed)?;
+            let legacy_rtl = legacy_rtl
+                .map(|path| {
+                    path.canonicalize()
+                        .with_context(|| format!("locating {}", path.display()))
+                })
+                .transpose()?;
+            (Some(replay), legacy_rtl)
+        }
+    };
 
     let build = root.join("build");
     fs::create_dir_all(&build).with_context(|| format!("creating {}", build.display()))?;
     let build = tempfile::Builder::new()
         .prefix("simulation-")
         .tempdir_in(build)?;
-    match run_comparison(root, &out, build.path(), profile, &events) {
+    match run_comparison(
+        root,
+        &out,
+        build.path(),
+        profile,
+        &events,
+        replay.as_ref(),
+        legacy_rtl.as_deref(),
+    ) {
         Ok(()) => Ok(()),
         Err(error) => Err(error)
             .with_context(|| format!("simulation artifacts in {}", build.keep().display())),

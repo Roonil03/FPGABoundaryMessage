@@ -44,6 +44,16 @@ Use the same `offline` Bash array from above. The working tree is at `/opt/bound
 "${offline[@]}" --entrypoint boundary-gate "$image" prove
 ```
 
+The wide-input benchmark uses the same offline image. From the source checkout, mount the historical byte gate to compare all widths against both the original RTL and the C++ reference.
+
+```sh
+mkdir -p build
+git show 17f495f:rtl/boundary_gate.sv > build/original-byte.sv
+"${offline[@]}" --mount "type=bind,src=$PWD/build/original-byte.sv,dst=/opt/boundary-gate/rtl/original-byte.sv,readonly" \
+  --entrypoint boundary-gate "$image" simulate --benchmark --seed 20261128 \
+  --legacy-rtl rtl/original-byte.sv
+```
+
 To verify regenerated files in the same container, use the same output directory for both commands.
 
 ```sh
