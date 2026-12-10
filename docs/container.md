@@ -5,11 +5,11 @@ The Linux `amd64` image includes the native C++ stream filter, the Rust profile 
 ## Pull or build
 
 ```sh
-image=ghcr.io/roonil03/fpgaboundarymessage:workbench
+image=ghcr.io/roonil03/fpgaboundarymessage:latest
 docker pull "$image"
 ```
 
-The `workbench` tag follows tested builds from `delivery`. Use `ghcr.io/roonil03/fpgaboundarymessage:latest` once a build from `main` has published, or `ghcr.io/roonil03/fpgaboundarymessage:sha-<full-commit>` to pull a specific commit. The workflow summary also provides a `docker pull` command pinned to the image digest. Public packages support anonymous pulls. For a private package, log in to `ghcr.io` with an account that has read access. [GitHub Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+The `latest` tag follows tested builds from `main`. Use `ghcr.io/roonil03/fpgaboundarymessage:sha-<full-commit>` to pull a specific published commit. The workflow summary also provides a `docker pull` command pinned to the image digest. Public packages support anonymous pulls. For a private package, log in to `ghcr.io` with an account that has read access. [GitHub Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 
 To build from the repository root instead, run these commands and use the same examples below.
 
@@ -47,4 +47,6 @@ See the [public frame contract](../text-context.md) for creating independent ver
 
 ## Publishing
 
-The Container image workflow builds and tests the image on pull requests. Pushes to `delivery` and `main` publish tested `sha-<full-commit>` images. A successful build updates `workbench` for `delivery` or `latest` for `main` while its commit is still the remote branch tip. A stable release tag such as `v1.2.3` publishes the commit image with the additional `1.2.3` tag. The workflow preserves existing commit and release tags. Once the workflow is on the default branch, maintainers can also dispatch it on `registry` or `delivery` to publish a tested commit image.
+The Container image workflow builds and tests the image on pull requests. A push to `main` or a manual run on `main` publishes a tested `sha-<full-commit>` image and updates `latest` while the commit is still the remote `main` tip. A stable release tag such as `v1.2.3` on a commit in `main` history publishes the commit image with the additional `1.2.3` tag. The workflow preserves existing commit and release tags.
+
+The workflow needs read and write access to the GHCR package. It creates a tag after confirming its manifest is absent. If GHCR denies the lookup during initial setup, a package maintainer must provision or connect the package and grant this repository access under the package's Actions settings before publication can proceed.

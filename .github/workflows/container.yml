@@ -3,7 +3,7 @@ name: Container image
 on:
   pull_request:
   push:
-    branches: [main, delivery]
+    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
 
@@ -59,13 +59,20 @@ jobs:
           expected = b"".join(frames[1:])
           assert expected and (work / "output.bin").read_bytes() == expected
           PY
+          if "${run[@]}" -i --entrypoint sh "$image" -c 'exec gate-filter >/dev/full' \
+            < "$work/input.bin" 2> "$work/output-error.log"; then
+            echo 'The filter succeeded with a failing output sink.' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+          grep -Fx 'Standard output write or flush failed' "$work/output-error.log"
 
   publish:
     if: >-
-      (github.event_name == 'push' && (github.ref == 'refs/heads/main' ||
-        github.ref == 'refs/heads/delivery' || startsWith(github.ref, 'refs/tags/v'))) ||
-      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/registry' ||
-        github.ref == 'refs/heads/delivery'))
+      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+        github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
@@ -89,6 +96,11 @@ jobs:
               echo 'Release tags must be stable SemVer tags of the form vX.Y.Z.' >&2
               exit 1
             fi
+            main_status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+            if [[ "$main_status" != ahead && "$main_status" != identical ]]; then
+              echo 'Release tags must point to a commit in main history.' >&2
+              exit 1
+            fi
             release=${GITHUB_REF_NAME#v}
           fi
 
@@ -103,11 +115,8 @@ jobs:
             local manifest
             if manifest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$1" 2>&1); then
               jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$manifest"
-            elif [[ "$manifest" == *'not found'* || "$manifest" == *'manifest unknown'* ]]; then
-              return 0
-            elif [[ "$1" == "$immutable" && "$manifest" == *'ghcr.io/token?'* &&
-                    ( "$manifest" == *'403 Forbidden'* || "$manifest" == *'401 Unauthorized'* ) ]]; then
-              # The first push may have upload access before the package has pull access.
+            elif [[ "$manifest" == "ERROR: $1: not found" ]]; then
+              # Buildx identifies a missing manifest by its full reference.
               return 0
             else
               printf '%s\n' "$manifest" >&2
@@ -138,15 +147,10 @@ jobs:
             printf '\nRelease tag `%s`\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-          case "$GITHUB_REF" in
-            refs/heads/main) channel=latest ;;
-            refs/heads/delivery) channel=workbench ;;
-            *) channel='' ;;
-          esac
-          if [[ -n "$channel" ]]; then
-            branch_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            branch_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
             if [[ "$branch_sha" == "$GITHUB_SHA" ]]; then
-              alias="$image:$channel"
+              alias="$image:latest"
               docker buildx imagetools create --prefer-index=false --tag "$alias" "$pinned"
               test "$(manifest_digest "$alias")" = "$digest"
               printf '\nUpdated `%s`\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
