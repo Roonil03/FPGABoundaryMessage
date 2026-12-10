@@ -42,6 +42,11 @@ bool parse_options(int argc, char** argv, Options& options) {
     return true;
 }
 
+int output_failure() {
+    std::cerr << "Standard output write or flush failed\n";
+    return 1;
+}
+
 int filter(const Options& options) {
     using clock = std::chrono::steady_clock;
     const auto start = clock::now();
@@ -80,7 +85,7 @@ int filter(const Options& options) {
         ++record_number;
         if (decision.forward) {
             std::cout.write(reinterpret_cast<const char*>(frame.data()), length).flush();
-            if (!std::cout) return 1;
+            if (!std::cout) return output_failure();
         }
         if (options.audit || (decision.reason != profile::Reason::ok &&
                               decision.reason != profile::Reason::setup_accepted &&
@@ -93,11 +98,20 @@ int filter(const Options& options) {
 } // namespace
 
 int main(int argc, char** argv) {
+#ifndef _WIN32
+    struct sigaction action{};
+    sigemptyset(&action.sa_mask);
+    action.sa_handler = SIG_IGN;
+    if (sigaction(SIGPIPE, &action, nullptr) != 0) {
+        std::perror("Could not ignore SIGPIPE");
+        return 1;
+    }
+#endif
     constexpr auto usage = "gate-filter [--audit] [--window-ms N]\n"
         "Read u32 big-endian length + frame records from stdin. Write admitted SOFH frames to stdout.\n";
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << usage;
-        return 0;
+        std::cout << usage << std::flush;
+        return std::cout ? 0 : output_failure();
     }
     Options options;
     if (!parse_options(argc, argv, options)) {
@@ -106,13 +120,17 @@ int main(int argc, char** argv) {
     }
 #ifdef _WIN32
     if (_setmode(_fileno(stdin), _O_BINARY) == -1 ||
-        _setmode(_fileno(stdout), _O_BINARY) == -1) return 1;
+        _setmode(_fileno(stdout), _O_BINARY) == -1) {
+        std::perror("Could not set binary input and output mode");
+        return 1;
+    }
 #else
-    struct sigaction action{};
     action.sa_handler = latch_kill;
-    sigemptyset(&action.sa_mask);
     action.sa_flags = SA_RESTART;
-    if (sigaction(SIGUSR1, &action, nullptr) != 0) return 1;
+    if (sigaction(SIGUSR1, &action, nullptr) != 0) {
+        std::perror("Could not install SIGUSR1 handler");
+        return 1;
+    }
 #endif
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
