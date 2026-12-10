@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 # Also support `python3 tests/test_rate_tick.py --policy ...` from the repo root.
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,8 +37,8 @@ def check_rate_ticks(profile):
         subprocess.run(["iverilog", "-g2012", f"-I{directory}", "-s", "rate_tick_tb",
                         "-o", executable, ROOT / "rtl/boundary_gate.sv",
                         ROOT / "tests/rate_tick_tb.sv"], check=True, timeout=120)
-        result = subprocess.run(["vvp", executable, f"+TRACE={trace}"], check=False,
-                                text=True, stdout=subprocess.PIPE, timeout=120)
+        result = subprocess.run(["vvp", executable, "+TRACE=frames.txt"], check=False,
+                                cwd=directory, text=True, stdout=subprocess.PIPE, timeout=120)
     if result.returncode or "PASS: stalled-output tick" not in result.stdout:
         raise AssertionError(result.stdout)
     if (profile.policy["order_id_capacity"] > profile.policy["max_orders_per_window"] and
@@ -75,6 +76,15 @@ class RateTickTests(unittest.TestCase):
                 self.assertIn("PASS: stalled-output tick", output)
                 self.assertIn("PASS: tick on validation" if capacity > rate else
                               "SKIP: full-window validation tick", output)
+
+    def test_long_temporary_root(self):
+        with tempfile.TemporaryDirectory(prefix="rate-tick-root-") as directory:
+            long_root = Path(directory) / ("long-temporary-root-" + "x" * 140)
+            long_root.mkdir()
+            self.assertGreater(len(str(long_root.resolve()).encode()), 128)
+            with patch.object(tempfile, "tempdir", str(long_root)):
+                output = check_rate_ticks(self.default)
+            self.assertIn("PASS: stalled-output tick", output)
 
     def test_policy_with_no_admissible_orders(self):
         policy = dict(self.default.policy, max_notional=self.default.policy["min_price"] - 1)
