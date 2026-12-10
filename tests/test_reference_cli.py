@@ -1,7 +1,7 @@
 """Reference CLI intake regressions; run with python3 -m unittest discover -s tests."""
+from dataclasses import replace
 import os
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 import unittest
@@ -15,15 +15,22 @@ class ReferenceCliTests(unittest.TestCase):
         cls.build = tempfile.TemporaryDirectory(prefix="gate-cli-")
         cls.addClassCleanup(cls.build.cleanup)
         cls.binary = Path(cls.build.name) / "gate_reference"
+        profile = simulate.load_profile(simulate.ROOT / "schema/order-entry.xml",
+                                        simulate.ROOT / "policy/default.json")
+        # These intake regressions require an admitted predecessor even when the
+        # active policy admits no orders. Keep that fixture private to this build.
+        policy = dict(profile.policy, max_notional=profile.policy["min_price"])
+        cls.profile = replace(profile, policy=policy)
+        from generate_profile import REASONS, constants, format_cpp
+
+        header = format_cpp(cls.profile.schema, cls.profile.policy,
+                            constants(cls.profile.schema, cls.profile.policy))
+        (Path(cls.build.name) / "profile.hpp").write_text(header)
+        cls.reasons = {name: value for value, name in enumerate(REASONS)}
         command = ["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                   "-Igenerated", "model/main.cpp", "model/gate.cpp", "model/auth.cpp",
+                   "-I", cls.build.name, "model/main.cpp", "model/gate.cpp", "model/auth.cpp",
                    "-lcrypto", "-o", str(cls.binary)]
         subprocess.run(command, cwd=simulate.ROOT, check=True)
-        cls.profile = simulate.load_profile(simulate.ROOT / "schema/order-entry.xml",
-                                            simulate.ROOT / "policy/default.json")
-        header = (simulate.ROOT / "generated/profile.svh").read_text()
-        cls.reasons = {name: int(value) for name, value in
-                       re.findall(r"REASON_(\w+) = 8'd(\d+)", header)}
 
     def command(self, frame):
         return b"FRAME " + frame.hex().encode() + b"\n"
