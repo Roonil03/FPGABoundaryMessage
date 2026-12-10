@@ -107,13 +107,17 @@ function formatFrame(wire, layout, epoch, sequence) {
 export async function createEngine({
   policy,
   manifest,
-  moduleUrl = new URL("./gate.mjs", import.meta.url),
+  moduleUrl = new URL(typeof BOUNDARY_GATE_MODULE === "undefined" ? "./gate.mjs" : BOUNDARY_GATE_MODULE, import.meta.url),
   wasmBinary,
   crypto = globalThis.crypto,
 } = {}) {
   if (!crypto?.subtle) throw new Error("Web Crypto requires HTTPS or a localhost server");
   const { default: createModule } = await import(moduleUrl);
-  const wasm = await createModule({ wasmBinary, locateFile: (path) => new URL(path, moduleUrl).href });
+  const wasm = await createModule({ wasmBinary, locateFile: (file) => {
+    const url = new URL(file, moduleUrl);
+    url.search = new URL(moduleUrl).search;
+    return url.href;
+  } });
   const describe = JSON.parse(wasm.UTF8ToString(wasm._gate_describe()));
   const { wire, bounds } = describe;
   if (Object.entries(bounds).some(([name, value]) => POLICY_BOUNDS[name] !== value)) {

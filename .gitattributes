@@ -2,6 +2,8 @@
 * text=auto
 *.rs text eol=lf
 *.sh text eol=lf
+website/terrain.svg text eol=lf
+website/social.png binary
 Cargo.lock text eol=lf
 schema/*.xml text eol=lf
 policy/*.json text eol=lf
