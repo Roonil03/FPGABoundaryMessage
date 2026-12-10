@@ -174,3 +174,31 @@ jobs:
         run: |
           printf 'Tested release `%s:%s` (Linux amd64)\n\nPinned pull `docker pull --platform linux/amd64 %s`\n' \
             "$IMAGE_REPOSITORY" "$IMAGE_VERSION" "$PINNED_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+
+  verify_public:
+    name: Verify anonymous release pull
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    env:
+      IMAGE_UNDER_TEST: ghcr.io/roonil03/fpgaboundarymessage:V1.0.0
+    steps:
+      - name: Pull the release without credentials
+        shell: bash
+        run: |
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/docker-anonymous.XXXXXX")
+          export DOCKER_CONFIG
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          docker pull --platform linux/amd64 "$IMAGE_UNDER_TEST"
+      - name: Verify the release metadata
+        shell: bash
+        run: |
+          docker image inspect --format '{{json .Config.Labels}}' "$IMAGE_UNDER_TEST" | \
+            jq -e --arg revision "$GITHUB_SHA" --arg version V1.0.0 '
+              .["org.opencontainers.image.revision"] == $revision
+              and .["org.opencontainers.image.version"] == $version
+            ' > /dev/null
+      - name: Test the public release offline
+        shell: bash
+        run: *run_smoke_test

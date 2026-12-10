@@ -55,12 +55,12 @@
       </section>
       <section id="replay">
         <h2>Offline replay</h2>
-        <p>Pull the Linux image with Docker, then run the sample in Bash. Both containers run with networking disabled.</p>
+        <p>Pull the Linux amd64 image with Docker, then run the sample in Bash. Both containers run with networking disabled.</p>
         <pre tabindex="0" aria-label="Docker pull and replay commands"><code>image=ghcr.io/roonil03/fpgaboundarymessage:V1.0.0
-docker pull "$image"
+docker pull --platform linux/amd64 "$image"
 set -o pipefail
-docker run --rm --network none --entrypoint boundary-gate "$image" sample \
-  | docker run --rm --network none -i "$image" &gt; accepted.bin
+docker run --rm --platform linux/amd64 --network none --entrypoint boundary-gate "$image" sample \
+  | docker run --rm --platform linux/amd64 --network none -i "$image" &gt; accepted.bin
 wc -c &lt; accepted.bin</code></pre>
         <p>The session setup arms the gate. The order and cancel produce <strong>67 bytes</strong> of output. See the <a href="./source/docs/container.md">container guide</a> for read-only execution and profile checks.</p>
       </section>
