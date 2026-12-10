@@ -10,6 +10,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parent
@@ -159,7 +160,7 @@ def run(args, **kw):
     return subprocess.run(args, check=True, cwd=ROOT, **kw)
 
 
-def compare(events, profile):
+def compare(events, profile, build):
     commands, trace, indexes = [], [], []
     for event in events:
         if event.op == "frame":
@@ -178,13 +179,15 @@ def compare(events, profile):
             commands.append(op)
             trace.append(str(code))
         indexes.append(len(commands) - 1)
-    model = run([BUILD / "gate_reference"], input="\n".join(commands) + "\n",
+    model = run([build / "gate_reference"], input="\n".join(commands) + "\n",
                 text=True, stdout=subprocess.PIPE).stdout.splitlines()
     if len(model) != len(commands):
         raise ValueError("missing reference decisions")
-    trace_path = BUILD / "trace.txt"
+    trace_path = build / "trace.txt"
     trace_path.write_text("\n".join(trace) + "\n")
-    result = subprocess.run(["vvp", BUILD / "stream.vvp", "+TRACE=build/trace.txt"],
+    # Keep the plusarg relative: stream_tb stores the trace path in 128 bytes.
+    trace_arg = trace_path.relative_to(ROOT).as_posix()
+    result = subprocess.run(["vvp", build / "stream.vvp", f"+TRACE={trace_arg}"],
                             cwd=ROOT, stdout=subprocess.PIPE, text=True)
     if result.returncode:
         raise RuntimeError("\n".join(result.stdout.splitlines()[-4:]))
@@ -250,12 +253,15 @@ def main():
     run([sys.executable, "tools/generate_profile.py", "--check", "--schema", args.schema,
          "--policy", args.policy])
     profile = load_profile(args.schema, args.policy)
-    run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-         "-Igenerated", "model/main.cpp", "model/gate.cpp", "model/auth.cpp",
-         "-lcrypto", "-o", BUILD / "gate_reference"])
-    run(["iverilog", "-g2012", "-Igenerated", "-s", "stream_tb", "-o", BUILD / "stream.vvp",
-         "rtl/boundary_gate.sv", "tests/stream_tb.sv"])
-    compare(corpus(args.seed, args.groups, profile), profile)
+    # Every invocation owns its binaries and trace; cleanup also runs on failure.
+    with tempfile.TemporaryDirectory(prefix="run-", dir=BUILD) as directory:
+        build = Path(directory)
+        run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
+             "-Igenerated", "model/main.cpp", "model/gate.cpp", "model/auth.cpp",
+             "-lcrypto", "-o", build / "gate_reference"])
+        run(["iverilog", "-g2012", "-Igenerated", "-s", "stream_tb", "-o", build / "stream.vvp",
+             "rtl/boundary_gate.sv", "tests/stream_tb.sv"])
+        compare(corpus(args.seed, args.groups, profile), profile, build)
 
 
 if __name__ == "__main__":
