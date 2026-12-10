@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V1.0.0 release notes | Boundary FPGA</title>
+  <meta name="description" content="Run Boundary FPGA V1.0.0 in a browser or Linux container. Get the source, replay a sample session and compare routed ECP5 timing with simulated delivery.">
+  <link rel="canonical" href="https://roonil03.github.io/FPGABoundaryMessage/release.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Boundary FPGA">
+  <meta property="og:title" content="Boundary FPGA V1.0.0">
+  <meta property="og:description" content="Try the order-entry gate, replay a synthetic session offline and read the ECP5 timing results.">
+  <meta property="og:url" content="https://roonil03.github.io/FPGABoundaryMessage/release.html">
+  <meta property="og:image" content="https://roonil03.github.io/FPGABoundaryMessage/social.png">
+  <meta property="og:image:alt" content="Boundary FPGA gate workbench with a copper wireframe plot and the frame decision stages.">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#0b1422">
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"Organization","name":"Boundary FPGA","url":"https://roonil03.github.io/FPGABoundaryMessage/"}
+  </script>
+  <link rel="stylesheet" href="./release.css">
+</head>
+<body>
+  <a class="skip" href="#notes">Skip to release notes</a>
+  <header>
+    <nav aria-label="Breadcrumb" class="width">
+      <a href="./" class="brand">Boundary <span>/</span> FPGA</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Release notes</span>
+    </nav>
+    <div class="hero width">
+      <div>
+        <h1>V1.0.0</h1>
+        <p>Follow a synthetic order from its first byte to the gate’s decision, in your browser or an offline Linux container.</p>
+        <a class="action" href="./#session">Open workbench <span aria-hidden="true">↗</span></a>
+      </div>
+      <img src="./terrain.svg" width="780" height="260" decoding="async" alt="">
+    </div>
+  </header>
+  <main class="width" id="notes" tabindex="-1">
+    <aside aria-label="On this page">
+      <a href="#included">What’s included</a>
+      <a href="#replay">Offline replay</a>
+      <a href="#measurements">Timing results</a>
+      <a href="#files">Source and reports</a>
+    </aside>
+    <article>
+      <section id="included">
+        <h2>What’s included</h2>
+        <p>Boundary checks the session, sequence, order ID and risk limits before forwarding a complete frame. Admitted orders and cancels leave the gate byte for byte as they arrived.</p>
+        <p><a href="./#compose">Compose a frame</a> in the 8-bit WebAssembly workbench, then inspect its reason code, cycle count and output bytes. Change a <a href="./#policy">policy limit</a> to see where an order stops.</p>
+        <p>The source includes a Rust profile generator, a C++ stream filter and synthesizable SystemVerilog with 8-, 32- and 64-bit inputs. The synthetic protocol is for research and offline development. Keep it disconnected from live trading systems.</p>
+      </section>
+      <section id="replay">
+        <h2>Offline replay</h2>
+        <p>Pull the Linux image with Docker, then run the sample in Bash. Both containers run with networking disabled.</p>
+        <pre tabindex="0" aria-label="Docker pull and replay commands"><code>image=ghcr.io/roonil03/fpgaboundarymessage:V1.0.0
+docker pull "$image"
+set -o pipefail
+docker run --rm --network none --entrypoint boundary-gate "$image" sample \
+  | docker run --rm --network none -i "$image" &gt; accepted.bin
+wc -c &lt; accepted.bin</code></pre>
+        <p>The session setup arms the gate. The order and cancel produce <strong>67 bytes</strong> of output. See the <a href="./source/docs/container.md">container guide</a> for read-only execution and profile checks.</p>
+      </section>
+      <section id="measurements">
+        <h2>Timing results</h2>
+        <p>The 64-bit pipeline splits the price × quantity calculation from the limit check. A second frame slot lets input continue while the first frame awaits delivery.</p>
+        <table>
+          <caption>Estimated routed Fmax on ECP5 across five placement seeds</caption>
+          <thead><tr><th scope="col">64-bit design</th><th scope="col">Worst</th><th scope="col">Median</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Original</th><td>33.654 MHz</td><td>34.670 MHz</td></tr>
+            <tr><th scope="row">Pipeline, 1 slot</th><td>56.259 MHz</td><td>59.450 MHz</td></tr>
+            <tr><th scope="row">Pipeline, 2 slots</th><td>52.846 MHz</td><td>53.447 MHz</td></tr>
+          </tbody>
+        </table>
+        <p>All routes missed the 100 MHz target. These estimates come from place and route. Physical board performance remains unmeasured.</p>
+        <p>In simulation, all 12 runs of the 10,000-frame workload matched the reference decisions and delivered bytes in order. With the receiver always ready, the two-slot pipeline finished in 64,997 cycles compared with 96,114 for one slot.</p>
+      </section>
+      <section id="files">
+        <h2>Source and reports</h2>
+        <ul>
+          <li><a href="https://github.com/Roonil03/FPGABoundaryMessage/releases/tag/V1.0.0">V1.0.0 release and source on GitHub</a></li>
+          <li><a href="./#source">Browse the current workbench source</a></li>
+          <li><a href="./source/text-context.md">Public frame contract</a></li>
+          <li><a href="./source/benchmarks/pipeline-timing.md">ECP5 routing methodology and slack</a></li>
+          <li><a href="./source/benchmarks/buffering.md">Buffer occupancy and delivery latency</a></li>
+        </ul>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

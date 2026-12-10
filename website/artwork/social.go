@@ -15,11 +15,11 @@ import (
 const (
 	socialWidth  = 1200
 	socialHeight = 630
-	graphite     = "#19231f"
-	green        = "#326d53"
-	muted        = "#53635a"
-	paper        = "#f2f6f4"
-	rule         = "#becdc4"
+	graphite     = "#0b1422"
+	copper       = "#a53611"
+	muted        = "#4b5e76"
+	paper        = "#f1f4f8"
+	rule         = "#c9d3df"
 )
 
 func writeSocial(path string, plot terrainPlot) error {
@@ -57,7 +57,7 @@ func writeSocial(path string, plot terrainPlot) error {
 	writeText(dc, graphite, "Gate", 68, 258)
 	writeText(dc, graphite, "workbench", 68, 339)
 	titleWidth, _ := dc.MeasureString("workbench")
-	writeText(dc, green, ".", 68+titleWidth, 339)
+	writeText(dc, copper, ".", 68+titleWidth, 339)
 
 	dc.SetFontFace(body)
 	writeText(dc, muted, "Test synthetic orders against the", 72, 402)
@@ -85,31 +85,31 @@ func drawScope(dc *gg.Context, plot terrainPlot) {
 
 	const gridLeft, gridTop, gridWidth, gridHeight = 578.5, 199.5, 529, 240
 	for x := gridLeft + 23; x < gridLeft+gridWidth; x += 23 {
-		line(dc, "#2b3a32", x, gridTop, x, gridTop+gridHeight)
+		line(dc, "#223247", x, gridTop, x, gridTop+gridHeight)
 	}
 	for y := gridTop + 24; y < gridTop+gridHeight; y += 24 {
-		line(dc, "#2b3a32", gridLeft, y, gridLeft+gridWidth, y)
+		line(dc, "#223247", gridLeft, y, gridLeft+gridWidth, y)
 	}
-	outline(dc, "#4b6456", gridLeft, gridTop, gridWidth, gridHeight)
+	outline(dc, "#455973", gridLeft, gridTop, gridWidth, gridHeight)
 	for x := gridLeft; x <= gridLeft+gridWidth; x += 23 {
-		line(dc, "#66816f", x, gridTop+gridHeight, x, gridTop+gridHeight+4)
+		line(dc, "#8093ad", x, gridTop+gridHeight, x, gridTop+gridHeight+4)
 	}
 	for y := gridTop; y <= gridTop+gridHeight; y += 24 {
-		line(dc, "#66816f", gridLeft-4, y, gridLeft, y)
+		line(dc, "#8093ad", gridLeft-4, y, gridLeft, y)
 	}
 
-	dc.SetHexColor("#a7e1be")
+	dc.SetHexColor("#ffd5bc")
 	dc.DrawCircle(581.5, 174.5, 3)
 	dc.Fill()
-	writeText(dc, "#c7d5cd", "TOPOGRAPHIC STUDY", 596, 180)
-	writeTextRight(dc, "#a7e1be", "LINE PLOT", 1109, 180)
+	writeText(dc, "#c9d3df", "TOPOGRAPHIC STUDY", 596, 180)
+	writeTextRight(dc, "#ffd5bc", "LINE PLOT", 1109, 180)
 
-	polylines(dc, plot.sections, "#618d76", 0.85, 580, 230, 0.674)
-	polylines(dc, plot.profiles, "#a7e1be", 1.05, 580, 230, 0.674)
+	polylines(dc, plot.sections, "#ff8a52", 0.85, 580, 230, 0.674)
+	polylines(dc, plot.profiles, "#ffd5bc", 1.05, 580, 230, 0.674)
 	for _, x := range []float64{597.5, 1088.5} {
 		for _, y := range []float64{218.5, 420.5} {
-			line(dc, "#a0baaa", x-4, y, x+4, y)
-			line(dc, "#a0baaa", x, y-4, x, y+4)
+			line(dc, "#99adc6", x-4, y, x+4, y)
+			line(dc, "#99adc6", x, y-4, x, y+4)
 		}
 	}
 }
@@ -120,7 +120,7 @@ func drawStages(dc *gg.Context) {
 	}
 	for index, stage := range stages {
 		x := 70 + float64(index)*276
-		writeText(dc, green, stage.code, x, 563)
+		writeText(dc, copper, stage.code, x, 563)
 		writeText(dc, graphite, stage.label, x+56, 563)
 		if index < len(stages)-1 {
 			line(dc, rule, x+146, 557.5, x+241, 557.5)
@@ -132,7 +132,7 @@ func drawStages(dc *gg.Context) {
 
 func chip(dc *gg.Context, x, y float64) {
 	outline(dc, graphite, x, y, 22, 22)
-	outline(dc, green, x+6, y+6, 10, 10)
+	outline(dc, copper, x+6, y+6, 10, 10)
 	for _, pin := range []float64{5, 11, 17} {
 		line(dc, graphite, x-4, y+pin, x, y+pin)
 		line(dc, graphite, x+22, y+pin, x+26, y+pin)

@@ -120,8 +120,8 @@ func writeTerrain(path string, plot terrainPlot) error {
 	var svg strings.Builder
 	fmt.Fprintf(&svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %d %d\" fill=\"none\">\n", plotWidth, plotHeight)
 	svg.WriteString("  <g stroke-linecap=\"round\" stroke-linejoin=\"round\">\n")
-	writeLines(&svg, plot.sections, "#76aa91", 0.82, 0.64)
-	writeLines(&svg, plot.profiles, "#9fd9b9", 1.04, 0.86)
+	writeLines(&svg, plot.sections, "#ff8a52", 0.82, 0.64)
+	writeLines(&svg, plot.profiles, "#ffd5bc", 1.04, 0.86)
 	svg.WriteString("  </g>\n</svg>\n")
 	return os.WriteFile(path, []byte(svg.String()), 0644)
 }

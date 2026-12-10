@@ -22,7 +22,8 @@ const files = [
   "src/emit.rs", "src/main.rs", "src/profile.rs", "src/wire.rs",
   "website/.gitignore", "website/README.md", "website/build-engine.sh", "website/build.mjs", "website/engine-bridge.cpp",
   "website/engine.mjs", "website/index.html", "website/package-lock.json", "website/package.json",
-  "website/policy-import.mjs", "website/social.png", "website/styles.css", "website/terrain.svg", "website/workbench.mjs",
+  "website/policy-import.mjs", "website/release.html", "website/release.css",
+  "website/social.png", "website/styles.css", "website/terrain.svg", "website/workbench.mjs",
   "website/artwork/README.md", "website/artwork/go.mod", "website/artwork/go.sum",
   "website/artwork/main.go", "website/artwork/social.go", "website/artwork/terrain.go",
 ].sort();
@@ -70,8 +71,9 @@ try {
   for (const name of ["gate.mjs", "gate.wasm"]) hash.update(await readFile(path.join(stage, name)));
   const revision = hash.digest("hex").slice(0, 16);
   const assets = path.join(stage, "assets");
+  const entries = ["workbench.mjs", "styles.css", "release.css", "terrain.svg"];
   const outputs = await build({
-    absWorkingDir: website, entryPoints: ["workbench.mjs", "styles.css", "terrain.svg"],
+    absWorkingDir: website, entryPoints: entries,
     outdir: assets, entryNames: "[name]-[hash]", bundle: true, minify: true, format: "esm",
     target: "es2020", outExtension: { ".js": ".mjs" }, loader: { ".svg": "copy" }, metafile: true,
     define: { BOUNDARY_GATE_MODULE: JSON.stringify(`../gate.mjs?v=${revision}`) },
@@ -83,16 +85,26 @@ try {
     define: { BOUNDARY_GATE_MODULE: JSON.stringify(`./gate.mjs?v=${revision}`) },
   });
   await copyFile(path.join(website, "social.png"), path.join(stage, "social.png"));
-  let html = await readFile(path.join(website, "index.html"), "utf8");
-  for (const [output, info] of Object.entries(outputs.metafile.outputs)) {
-    if (info.entryPoint) html = fill(html, `./${info.entryPoint}`, `./assets/${path.basename(output)}`);
+  const urls = new Map(Object.entries(outputs.metafile.outputs)
+    .filter(([, info]) => entries.includes(info.entryPoint))
+    .map(([output, info]) => [info.entryPoint, `./assets/${path.basename(output)}`]));
+  async function page(name, dependencies) {
+    let html = await readFile(path.join(website, name), "utf8");
+    for (const file of dependencies) {
+      if (!urls.has(file)) throw new Error(`Missing compiled asset: ${file}`);
+      html = fill(html, `./${file}`, urls.get(file));
+    }
+    return html;
   }
+  let html = await page("index.html", ["workbench.mjs", "styles.css", "terrain.svg"]);
+  const release = await page("release.html", ["release.css", "terrain.svg"]);
+  await writeFile(path.join(stage, "release.html"), release);
   html = fill(html, "<!-- featured-files -->", [...featured].map(([file, label]) => sourceLink(file, label)).join("\n"));
   html = fill(html, "<!-- all-files -->", publicFiles.map(file => sourceLink(file)).join("\n"));
   html = fill(html, "<!-- file-count -->", `${publicFiles.length} files`);
   await writeFile(path.join(stage, "index.html"), html);
   // GitHub Pages supplies its own headers. Compatible static hosts can use these rules.
-  await writeFile(path.join(stage, "_headers"), "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/index.html\n  Cache-Control: no-cache\n");
+  await writeFile(path.join(stage, "_headers"), "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/*.html\n  Cache-Control: no-cache\n/\n  Cache-Control: no-cache\n");
   await writeFile(path.join(stage, ".nojekyll"), "");
   await chmod(stage, 0o755); // The deployment runner can differ from the container build user.
   await rm(destination, { recursive: true, force: true });
