@@ -1,15 +1,22 @@
 #include "gate.hpp"
 
 #include <array>
+#include <cctype>
 #include <iostream>
-#include <sstream>
-#include <string>
+#include <string_view>
 
 namespace {
 
 struct Frame {
     std::array<std::uint8_t, profile::max_frame_bytes> bytes{};
     std::size_t size = 0;
+};
+
+enum class Command { invalid, frame, reset, kill, window };
+
+struct Record {
+    Command command = Command::invalid;
+    Frame frame;
 };
 
 int hex_digit(char digit) {
@@ -25,23 +32,79 @@ int hex_digit(char digit) {
     return -1;
 }
 
-bool read_frame(const std::string& hex, Frame& frame) {
-    if (hex == "-") {
-        return true;
+bool read_record(std::istream& input, Record& record) {
+    // Retain only a command name and the bounded frame, never a whole line/token.
+    std::array<char, 6> name{};
+    std::size_t name_size = 0;
+    unsigned token = 0;
+    bool in_token = false;
+    bool saw_input = false;
+    bool valid = true;
+    bool empty_frame = false;
+    bool saw_frame = false;
+    int high = -1;
+    char digit;
+    while (input.get(digit)) {
+        saw_input = true;
+        if (digit == '\n') {
+            break;
+        }
+        if (std::isspace(static_cast<unsigned char>(digit))) {
+            in_token = false;
+            continue;
+        }
+        if (!in_token) {
+            // Saturate: no amount of extra input can wrap back to a valid token.
+            if (token < 3) {
+                ++token;
+            }
+            in_token = true;
+        }
+        if (token == 1) {
+            if (name_size < name.size()) {
+                name[name_size++] = digit;
+            } else {
+                valid = false;
+            }
+        } else if (token == 2) {
+            if (!saw_frame && digit == '-') {
+                empty_frame = true;
+            } else {
+                const int value = hex_digit(digit);
+                if (empty_frame || value < 0) {
+                    valid = false;
+                } else if (high < 0) {
+                    high = value;
+                } else {
+                    auto& frame = record.frame;
+                    if (frame.size < frame.bytes.size()) {
+                        frame.bytes[frame.size] = static_cast<std::uint8_t>((high << 4) | value);
+                    }
+                    // max+1 is enough for FRAME_LENGTH, without an unbounded counter.
+                    if (frame.size <= frame.bytes.size()) {
+                        ++frame.size;
+                    }
+                    high = -1;
+                }
+            }
+            saw_frame = true;
+        } else {
+            valid = false;
+        }
     }
-    if (hex.size() % 2 != 0) {
+    if (!saw_input || input.bad() || (!input && !input.eof())) {
         return false;
     }
-    frame.size = hex.size() / 2;
-    for (std::size_t i = 0; i < frame.size; ++i) {
-        const int high = hex_digit(hex[2 * i]);
-        const int low = hex_digit(hex[2 * i + 1]);
-        if (high < 0 || low < 0) {
-            return false;
-        }
-        // Keep the supplied size for the length check even after storage is full.
-        if (i < frame.bytes.size()) {
-            frame.bytes[i] = static_cast<std::uint8_t>((high << 4) | low);
+    const std::string_view command(name.data(), name_size);
+    if (valid && command == "FRAME" && token == 2 && high < 0) {
+        record.command = Command::frame;
+    } else if (valid && token == 1) {
+        if (command == "RESET") {
+            record.command = Command::reset;
+        } else if (command == "KILL") {
+            record.command = Command::kill;
+        } else if (command == "WINDOW") {
+            record.command = Command::window;
         }
     }
     return true;
@@ -63,35 +126,25 @@ void write_decision(reference::Decision decision, const reference::State& state,
     std::cout << '\n';
 }
 
-bool process_line(const std::string& line, reference::Gate& gate) {
-    std::istringstream input(line);
-    std::string command;
-    std::string hex;
-    std::string extra;
-    input >> command;
-
-    Frame frame;
+bool process_record(const Record& record, reference::Gate& gate) {
     reference::Decision decision{profile::Reason::ok};
-    if (command == "FRAME") {
-        if (!(input >> hex) || (input >> extra) || !read_frame(hex, frame)) {
-            return false;
-        }
-        decision = gate.process(frame.bytes.data(), frame.size);
-    } else {
-        if (input >> extra) {
-            return false;
-        }
-        if (command == "RESET") {
+    switch (record.command) {
+        case Command::frame:
+            decision = gate.process(record.frame.bytes.data(), record.frame.size);
+            break;
+        case Command::reset:
             gate.reset();
-        } else if (command == "KILL") {
+            break;
+        case Command::kill:
             gate.kill();
-        } else if (command == "WINDOW") {
+            break;
+        case Command::window:
             gate.advance_window();
-        } else {
+            break;
+        case Command::invalid:
             return false;
-        }
     }
-    write_decision(decision, gate.state(), frame);
+    write_decision(decision, gate.state(), record.frame);
     return true;
 }
 
@@ -99,11 +152,14 @@ bool process_line(const std::string& line, reference::Gate& gate) {
 
 int main() {
     reference::Gate gate;
-    std::string line;
     std::size_t line_number = 0;
-    while (std::getline(std::cin, line)) {
+    for (;;) {
+        Record record;
+        if (!read_record(std::cin, record)) {
+            break;
+        }
         ++line_number;
-        if (!process_line(line, gate)) {
+        if (!process_record(record, gate)) {
             std::cerr << "Invalid command on line " << line_number << '\n';
             return 2;
         }
