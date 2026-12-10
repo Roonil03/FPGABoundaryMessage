@@ -58,6 +58,11 @@ let stream;
 
 function feedback(id, message = "", kind = "info") {
   const element = $(id);
+  if (!message) {
+    const field = document.querySelector('[aria-errormessage="' + id + '"]');
+    field?.removeAttribute("aria-invalid");
+    field?.removeAttribute("aria-errormessage");
+  }
   element.textContent = message;
   element.dataset.kind = kind;
   element.hidden = !message;
@@ -72,37 +77,63 @@ function refreshControls() {
 async function act(feedbackId, operation) {
   if (!engine || busy) return;
   const focused = document.activeElement;
+  let invalidField;
   busy = true;
   refreshControls();
   feedback(feedbackId);
   try {
     await operation();
   } catch (error) {
+    invalidField = error?.field;
+    if (invalidField) {
+      invalidField.setAttribute("aria-invalid", "true");
+      invalidField.setAttribute("aria-errormessage", feedbackId);
+    }
     feedback(feedbackId, error instanceof Error ? error.message : String(error), "error");
     renderState(engine.getState());
   } finally {
     busy = false;
     refreshControls();
-    if (engineControls.includes(focused) && !focused.disabled && document.activeElement === document.body) {
-      focused.focus({ preventScroll: true });
+    if (document.activeElement === document.body || document.activeElement === focused) {
+      if (invalidField) {
+        const disclosure = invalidField.closest("details");
+        if (disclosure) disclosure.open = true;
+        invalidField.focus();
+      } else if (engineControls.includes(focused) && !focused.disabled) {
+        focused.focus({ preventScroll: true });
+      }
     }
   }
 }
 
-function unsigned(value, label, max = MAX_UINT32) {
-  const digits = value.trim();
+function unsigned(field, label, max = MAX_UINT32) {
+  const digits = field.value.trim();
   if (!/^\d+$/.test(digits) || BigInt(digits) > BigInt(max)) {
-    throw new RangeError(`${label} must be a whole number from 0 to ${formatCount(BigInt(max))}.`);
+    const error = new RangeError(`${label} must be a whole number from 0 to ${formatCount(BigInt(max))}.`);
+    error.field = field;
+    throw error;
   }
   return BigInt(digits);
 }
 
+function showNextAction(target, label) {
+  $("operator-next").hash = target;
+  display("operator-next-label", label);
+}
+
 function renderState(state) {
   currentState = state;
+  if (state.killed) showNextAction("session", "Reset the gate");
+  else if (state.armed) showNextAction("compose", "Compose a frame");
+  else showNextAction("session", "Open a session");
+  $("continue-compose").hidden = !state.armed || state.killed;
+  $("open-session").dataset.priority = state.armed || state.killed ? "low" : "high";
+  $("send-frame").dataset.priority = state.armed && !state.killed ? "high" : "low";
+  $("reset").dataset.priority = state.killed ? "recovery" : "low";
   $("session-status").dataset.state = state.killed ? "killed" : state.armed ? "armed" : "closed";
   display("session-status", state.killed ? "Killed" : state.armed ? "Armed" : "Closed");
   display("state-epoch", formatCount(state.epoch));
-  display("state-sequence", state.expected ? formatCount(state.expected) : "—");
+  display("state-sequence", state.expected ? formatCount(state.expected) : "None");
   display("state-rate", `${formatCount(state.rate_count)} / ${formatCount(activePolicy.max_orders_per_window)}`);
   display("state-ids", `${formatCount(state.used_ids)} / ${formatCount(activePolicy.order_id_capacity)}`);
 }
@@ -204,7 +235,8 @@ function renderDecision(entry) {
   $("result-empty").hidden = true;
   $("result-content").hidden = false;
   $("result-decision").dataset.result = disposition.style;
-  display("result-label", `Frame ${formatCount(entry.number)} · ${entry.type}`);
+  const scope = entry.number === submittedCount ? "Latest frame" : "Ledger frame";
+  display("result-label", `${scope} ${formatCount(entry.number)} · ${entry.type}`);
   display("result-disposition", disposition.label);
   display("result-reason", `${result.reason} (${result.reasonCode})`);
   display("result-explanation", explanation);
@@ -219,7 +251,7 @@ function renderDecision(entry) {
   display("frame-armed", result.state.armed ? "Armed" : "Closed");
   display("frame-killed", result.state.killed ? "Asserted" : "Clear");
   display("frame-epoch", formatCount(result.state.epoch));
-  display("frame-sequence", result.state.expected ? formatCount(result.state.expected) : "—");
+  display("frame-sequence", result.state.expected ? formatCount(result.state.expected) : "None");
   display("frame-rate", formatCount(result.state.rate_count));
   display("frame-ids", formatCount(result.state.used_ids));
   for (const row of $("ledger-list").querySelectorAll("button")) {
@@ -340,30 +372,35 @@ messageForm.addEventListener("submit", (event) => {
   void act("message-feedback", async () => {
     const fields = messageForm.elements;
     const type = fields.type.value;
-    const stallCycles = Number(unsigned(fields.stallCycles.value, "Receiver stall cycles", bounds.maxStallCycles));
+    const stallCycles = Number(unsigned(fields.stallCycles, "Receiver stall cycles", bounds.maxStallCycles));
     const options = { stallCycles };
     let result;
     let orderId;
     if (type === "raw") {
-      result = await engine.processHex(fields.hex.value.trim(), options);
+      try {
+        result = await engine.processHex(fields.hex.value.trim(), options);
+      } catch (error) {
+        if (error instanceof TypeError || error instanceof RangeError) error.field = fields.hex;
+        throw error;
+      }
     } else {
       const message = {
-        epoch: Number(unsigned(fields.epoch.value, "Epoch")),
-        sequence: Number(unsigned(fields.sequence.value, "Sequence")),
+        epoch: Number(unsigned(fields.epoch, "Epoch")),
+        sequence: Number(unsigned(fields.sequence, "Sequence")),
       };
       if (type === "newOrder" || type === "cancel") {
-        orderId = Number(unsigned(fields.orderId.value, "Order ID"));
+        orderId = Number(unsigned(fields.orderId, "Order ID"));
         message.orderId = orderId;
       }
       if (type === "newOrder") {
-        message.instrument = Number(unsigned(fields.instrument.value, "Instrument", 65535));
+        message.instrument = Number(unsigned(fields.instrument, "Instrument", 65535));
         message.side = fields.side.value;
-        message.quantity = Number(unsigned(fields.quantity.value, "Quantity"));
-        message.price = unsigned(fields.price.value, "Price", bounds.maxPrice).toString();
+        message.quantity = Number(unsigned(fields.quantity, "Quantity"));
+        message.price = unsigned(fields.price, "Price", bounds.maxPrice).toString();
       }
       result = await engine[type](message, options);
     }
-    feedback("message-feedback", record(type, result, orderId));
+    feedback("message-feedback", record(type, result, orderId), classify(result).style);
   });
 });
 
@@ -371,9 +408,9 @@ sessionForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void act("control-feedback", async () => {
     const fields = sessionForm.elements;
-    const epoch = Number(unsigned(fields.epoch.value, "Setup epoch"));
+    const epoch = Number(unsigned(fields.epoch, "Setup epoch"));
     const result = await engine.setup({ epoch, validMac: !fields.invalidMac.checked });
-    feedback("control-feedback", record("setup", result));
+    feedback("control-feedback", record("setup", result), classify(result).style);
   });
 });
 
@@ -409,7 +446,16 @@ $("reset").addEventListener("click", () => void act("control-feedback", () => {
 policyForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void act("policy-feedback", () => {
-    const state = engine.applyPolicy(readPolicy());
+    let state;
+    try {
+      state = engine.applyPolicy(readPolicy());
+    } catch (error) {
+      if (error instanceof RangeError || error instanceof TypeError) {
+        const name = error.message.startsWith("Instrument ID") ? "allowed_instruments" : error.message.split(" ")[0];
+        error.field = policyForm.elements.namedItem(name);
+      }
+      throw error;
+    }
     setPolicy(engine.getPolicy());
     renderState(state);
     resetCapture("Applying a policy cleared the capture. Open a session to start again.");
@@ -468,15 +514,24 @@ async function initialize() {
     display("engine-status", "Gate ready");
     refreshControls();
   } catch (error) {
+    showNextAction("startup-error", "See startup error");
     $("engine-status").dataset.state = "error";
     display("engine-status", "Gate unavailable");
     $("session-status").dataset.state = "error";
     display("session-status", "Unavailable");
+    for (const readout of gateState.querySelectorAll("dd")) readout.textContent = "Unavailable";
     feedback("startup-error", `Unable to load the WebAssembly gate. Reload the page to try again. ${error.message}`, "error");
   } finally {
     gateState.removeAttribute("aria-busy");
   }
 }
 
+
+for (const form of [sessionForm, messageForm, policyForm]) {
+  form.addEventListener("input", (event) => {
+    const feedbackId = event.target.getAttribute("aria-errormessage");
+    if (feedbackId) feedback(feedbackId);
+  });
+}
 
 void initialize();
