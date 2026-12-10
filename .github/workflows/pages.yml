@@ -1,0 +1,99 @@
+name: Gate workbench
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and verify the static workbench
+        run: |
+          npm ci --prefix website --ignore-scripts
+          docker run --rm -v "$PWD:/project" -w /project ubuntu:24.04 bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends ca-certificates nodejs g++ yosys yosys-dev emscripten
+            node website/build.mjs
+            for width in 8 32 64; do
+              for pipeline in 0 1; do
+                for slots in 1 2; do
+                  yosys -Q -q -p "read_verilog -sv -Igenerated rtl/boundary_gate.sv;
+                    chparam -set DATA_WIDTH $width -set NOTIONAL_PIPELINE $pipeline -set FRAME_SLOTS $slots boundary_gate_wide;
+                    prep -top boundary_gate_wide; check -assert"
+                done
+              done
+            done
+            test -s website/dist/gate.wasm
+            tar -tzf website/dist/boundary-source.tar.gz > /tmp/source-list
+            for file in text-context.md benchmarks/{comparison,pipeline-timing,buffering}.md \
+              website/{package.json,package-lock.json,terrain.svg,social.png} website/artwork/{main.go,go.mod,go.sum}; do
+              grep -Fxq "./$file" /tmp/source-list
+            done
+            if grep -E "/(tests|formal|fixtures|results|build|node_modules)/|/examples\.json$|/test-[^/]*\.cjs$" /tmp/source-list; then exit 1; fi
+          '
+      - name: Open a session and deliver an order with the packaged engine
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { webcrypto } from "node:crypto";
+          import { readFile } from "node:fs/promises";
+          import { createEngine } from "./website/dist/engine.mjs";
+          const engine = await createEngine({
+            wasmBinary: await readFile("website/dist/gate.wasm"),
+            crypto: webcrypto,
+          });
+          const policy = engine.getPolicy();
+          const setup = await engine.setup({ epoch: 1 });
+          assert(setup.state.armed);
+          const order = await engine.newOrder({
+            epoch: 1, sequence: setup.state.expected, orderId: 1,
+            instrument: policy.allowed_instruments[0], side: "buy", quantity: 1, price: policy.min_price,
+          });
+          assert(order.forwarded);
+          assert.equal(order.forwardedHex, order.inputHex);
+          JS
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: website/dist
+          retention-days: 7
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: github-pages-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: release
+        name: Check that the artifact still represents the publishing branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          publish=false
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            publish=true
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - id: pages
+        if: steps.release.outputs.publish == 'true'
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

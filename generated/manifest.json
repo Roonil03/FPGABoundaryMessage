@@ -4,8 +4,7 @@
   "schema_id": 1,
   "schema_version": 1,
   "artifacts": {
-    "profile.hpp": "b6f4405ab49e85d01dd9039965b6eec334520793e619aa341149f560ea520e0a",
-    "profile.svh": "327f3a48813d1d5ae35cb7eec3185adfe23757ef0d29c5f71318ca0cdc36c79b",
-    "examples.json": "21fde77dd93339728649cae6fbec8c8876abaab18d9bb6b607328771ea8dcb42"
+    "profile.hpp": "175a48ff09e0985ce5db2ea5ac53469497ba82306746e3e399110304c34c83bc",
+    "profile.svh": "06b8b54b3e2154d7af019f5622f7280b260a0c9e7e08ebfa8cc04c71e5e0e9c5"
   }
 }
