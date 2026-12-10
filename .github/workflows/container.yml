@@ -4,14 +4,14 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['V1.0.0']
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
   check:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && !github.event.deleted)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -25,40 +25,41 @@ jobs:
         name: Build Linux image
         shell: bash
         run: |
-          docker buildx build --load --platform linux/amd64 --tag boundary-gate:ci \
+          docker buildx build --load --platform linux/amd64 --provenance=false --tag boundary-gate:ci \
             --build-arg SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --build-arg REVISION="$GITHUB_SHA" .
+            --build-arg REVISION="$(git rev-parse HEAD)" \
+            --build-arg VERSION="${IMAGE_VERSION:-dev}" .
       - &smoke_test
         name: Test the image offline
         shell: bash
-        run: |
-          image=boundary-gate:ci
-          run=(docker run --rm --network none --read-only --cap-drop ALL
+        run: &run_smoke_test |
+          image="${IMAGE_UNDER_TEST:-boundary-gate:ci}"
+          run=(docker run --rm --platform linux/amd64 --network none --read-only --cap-drop ALL
             --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev,size=128m,mode=1777)
-          test "$(docker image inspect --format '{{.Config.User}}' "$image")" = '10001:10001'
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Config.User}}' "$image")" = 'linux/amd64 10001:10001'
           "${run[@]}" --entrypoint boundary-gate "$image" generate --check
           work=$(mktemp -d)
           trap 'rm -rf -- "$work"' EXIT
           "${run[@]}" --entrypoint boundary-gate "$image" sample > "$work/input.bin"
           "${run[@]}" -i "$image" < "$work/input.bin" > "$work/output.bin"
-          python3 - "$work" <<'PY'
-          import pathlib
-          import sys
 
-          work = pathlib.Path(sys.argv[1])
-          records = (work / 'input.bin').read_bytes()
-          frames = []
-          while records:
-              size = int.from_bytes(records[:4], 'big')
-              assert len(records) >= 4 and 0 < size <= len(records) - 4, 'invalid sample record'
-              frames.append(records[4:4 + size])
-              records = records[4 + size:]
-          assert frames, "sample produced no frames"
-          # The public filter forwards valid orders and cancels verbatim.
-          # Derive their bytes from this run of the public sample encoder.
-          expected = b"".join(frames[1:])
-          assert expected and (work / "output.bin").read_bytes() == expected
-          PY
+          # Read the sample's signed setup, order and cancel records.
+          input_size=$(wc -c < "$work/input.bin")
+          offset=0
+          for record in setup order cancel; do
+            test "$((offset + 4))" -le "$input_size"
+            read -r size < <(od -An -tu4 --endian=big -j "$offset" -N 4 "$work/input.bin")
+            offset=$((offset + 4))
+            test "$size" -gt 0
+            test "$((offset + size))" -le "$input_size"
+            if [[ "$record" != setup ]]; then
+              dd if="$work/input.bin" iflag=skip_bytes,count_bytes skip="$offset" count="$size" status=none
+            fi
+            offset=$((offset + size))
+          done > "$work/expected.bin"
+          test "$offset" -eq "$input_size"
+          cmp "$work/expected.bin" "$work/output.bin"
+
           if "${run[@]}" -i --entrypoint sh "$image" -c 'exec gate-filter >/dev/full' \
             < "$work/input.bin" 2> "$work/output-error.log"; then
             echo 'The filter succeeded with a failing output sink.' >&2
@@ -70,9 +71,8 @@ jobs:
 
   publish:
     if: >-
-      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-        github.ref == 'refs/heads/main') ||
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      github.event_name == 'push' && github.ref == 'refs/tags/V1.0.0' &&
+      !github.event.deleted && github.repository == 'Roonil03/FPGABoundaryMessage'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
@@ -81,42 +81,42 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      IMAGE_REPOSITORY: ghcr.io/roonil03/fpgaboundarymessage
+      IMAGE_VERSION: V1.0.0
     steps:
       - *checkout
-      - *build_image
-      - *smoke_test
-      - name: Publish the tested image to GHCR
+      - name: Verify the release commit
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          release=''
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo 'Release tags must be stable SemVer tags of the form vX.Y.Z.' >&2
-              exit 1
-            fi
-            main_status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
-            if [[ "$main_status" != ahead && "$main_status" != identical ]]; then
-              echo 'Release tags must point to a commit in main history.' >&2
-              exit 1
-            fi
-            release=${GITHUB_REF_NAME#v}
+          test "$GITHUB_REF" = "refs/tags/$IMAGE_VERSION"
+          revision=$(git rev-parse HEAD)
+          main_status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$revision...main" --jq .status)
+          if [[ "$main_status" != ahead && "$main_status" != identical ]]; then
+            echo 'The release tag must point to a commit in main history.' >&2
+            exit 1
           fi
-
+      - *build_image
+      - *smoke_test
+      - name: Publish the tested image to GHCR
+        id: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/ghcr-auth.XXXXXX")
           export DOCKER_CONFIG
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          immutable="$image:sha-$GITHUB_SHA"
 
           manifest_digest() {
             local manifest
             if manifest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$1" 2>&1); then
               jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$manifest"
             elif [[ "$manifest" == "ERROR: $1: not found" ]]; then
-              # Buildx identifies a missing manifest by its full reference.
+              # Only a missing manifest permits creating the release tag.
               return 0
             else
               printf '%s\n' "$manifest" >&2
@@ -124,35 +124,81 @@ jobs:
             fi
           }
 
-          digest=$(manifest_digest "$immutable")
+          verify_metadata() {
+            if ! docker image inspect --format '{{json .Config.Labels}}' "$1" | \
+              jq -e --arg revision "$(git rev-parse HEAD)" --arg version "$IMAGE_VERSION" \
+                --arg source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '
+                  .["org.opencontainers.image.revision"] == $revision
+                  and .["org.opencontainers.image.version"] == $version
+                  and .["org.opencontainers.image.source"] == $source
+                  and (.["org.opencontainers.image.description"] | type == "string" and length > 0)
+                ' > /dev/null; then
+              echo "The image $1 has unexpected OCI metadata." >&2
+              return 1
+            fi
+          }
+
+          release="$IMAGE_REPOSITORY:$IMAGE_VERSION"
+          digest=$(manifest_digest "$release")
           if [[ -z "$digest" ]]; then
-            docker tag boundary-gate:ci "$immutable"
-            docker push "$immutable"
-            digest=$(manifest_digest "$immutable")
+            reused=false
+            verify_metadata boundary-gate:ci
+            docker tag boundary-gate:ci "$release"
+            docker push "$release"
+            digest=$(manifest_digest "$release")
             test -n "$digest"
-          fi
-          pinned="$image@$digest"
-          printf 'Tested image `%s`\n\nPinned pull `docker pull %s`\n' "$immutable" "$pinned" >> "$GITHUB_STEP_SUMMARY"
-
-          if [[ -n "$release" ]]; then
-            alias="$image:$release"
-            current=$(manifest_digest "$alias")
-            if [[ -z "$current" ]]; then
-              docker buildx imagetools create --prefer-index=false --tag "$alias" "$pinned"
-            elif [[ "$current" != "$digest" ]]; then
-              echo "Release $alias already points to $current." >&2
-              exit 1
-            fi
-            test "$(manifest_digest "$alias")" = "$digest"
-            printf '\nRelease tag `%s`\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
+          else
+            reused=true
           fi
 
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            branch_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-            if [[ "$branch_sha" == "$GITHUB_SHA" ]]; then
-              alias="$image:latest"
-              docker buildx imagetools create --prefer-index=false --tag "$alias" "$pinned"
-              test "$(manifest_digest "$alias")" = "$digest"
-              printf '\nUpdated `%s`\n' "$alias" >> "$GITHUB_STEP_SUMMARY"
-            fi
+          pinned="$IMAGE_REPOSITORY@$digest"
+          docker pull --platform linux/amd64 "$pinned"
+          if [[ "$reused" == false ]]; then
+            test "$(docker image inspect --format '{{.Id}}' "$pinned")" = \
+              "$(docker image inspect --format '{{.Id}}' boundary-gate:ci)"
+          else
+            verify_metadata "$pinned"
           fi
+          test "$(manifest_digest "$release")" = "$digest"
+          printf 'pinned=%s\nreused=%s\n' "$pinned" "$reused" >> "$GITHUB_OUTPUT"
+      - name: Test the existing release offline
+        if: steps.publish.outputs.reused == 'true'
+        shell: bash
+        env:
+          IMAGE_UNDER_TEST: ${{ steps.publish.outputs.pinned }}
+        run: *run_smoke_test
+      - name: Summarize the tested release
+        shell: bash
+        env:
+          PINNED_IMAGE: ${{ steps.publish.outputs.pinned }}
+        run: |
+          printf 'Tested release `%s:%s` (Linux amd64)\n\nPinned pull `docker pull --platform linux/amd64 %s`\n' \
+            "$IMAGE_REPOSITORY" "$IMAGE_VERSION" "$PINNED_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+
+  verify_public:
+    name: Verify anonymous release pull
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    env:
+      IMAGE_UNDER_TEST: ghcr.io/roonil03/fpgaboundarymessage:V1.0.0
+    steps:
+      - name: Pull the release without credentials
+        shell: bash
+        run: |
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/docker-anonymous.XXXXXX")
+          export DOCKER_CONFIG
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          docker pull --platform linux/amd64 "$IMAGE_UNDER_TEST"
+      - name: Verify the release metadata
+        shell: bash
+        run: |
+          docker image inspect --format '{{json .Config.Labels}}' "$IMAGE_UNDER_TEST" | \
+            jq -e --arg revision "$GITHUB_SHA" --arg version V1.0.0 '
+              .["org.opencontainers.image.revision"] == $revision
+              and .["org.opencontainers.image.version"] == $version
+            ' > /dev/null
+      - name: Test the public release offline
+        shell: bash
+        run: *run_smoke_test

@@ -34,9 +34,15 @@ jobs:
               done
             done
             test -s website/dist/gate.wasm
+            test -s website/dist/release.html
+            for page in website/dist/{index,release}.html; do
+              test "$(grep -o "<h1[ >]" "$page" | wc -l)" -eq 1
+              grep -q "rel=\"canonical\"" "$page"
+              grep -q "property=\"og:image\"" "$page"
+            done
             tar -tzf website/dist/boundary-source.tar.gz > /tmp/source-list
             for file in text-context.md benchmarks/{comparison,pipeline-timing,buffering}.md \
-              website/{package.json,package-lock.json,terrain.svg,social.png} website/artwork/{main.go,go.mod,go.sum}; do
+              website/{package.json,package-lock.json,terrain.svg,social.png,release.html,release.css} website/artwork/{main.go,go.mod,go.sum}; do
               grep -Fxq "./$file" /tmp/source-list
             done
             if grep -E "/(tests|formal|fixtures|results|build|node_modules)/|/examples\.json$|/test-[^/]*\.cjs$" /tmp/source-list; then exit 1; fi
