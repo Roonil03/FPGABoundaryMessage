@@ -8,7 +8,7 @@ Filter binary order-entry messages from a pipe, embed the C++ gate in an applica
 
 The static site clocks a WebAssembly build of the SystemVerilog design in your browser. You can download the source, export a policy for a native or synthesis build, and send exported records through the native filter. Physical deployment requires a board-specific clock, reset, transport and constraints. See [Browser engine](docs/browser-engine.md) and [Building the website](website/README.md).
 
-For a prebuilt Linux container, run `docker pull ghcr.io/roonil03/fpgaboundarymessage:latest`. Use its default filter with a binary stream, or choose the Rust CLI as the entry point to generate a synthetic stream or compile a profile. See [Container commands](docs/container.md).
+For the prebuilt Linux amd64 release, run `docker pull --platform linux/amd64 ghcr.io/roonil03/fpgaboundarymessage:V1.0.0`. Use its default filter with a binary stream, or choose the Rust CLI as the entry point to generate a synthetic stream or compile a profile. See [Container commands](docs/container.md).
 
 ## Run the packet filter
 

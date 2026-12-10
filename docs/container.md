@@ -5,17 +5,17 @@ The Linux `amd64` image includes the native C++ stream filter, the Rust profile 
 ## Pull or build
 
 ```sh
-image=ghcr.io/roonil03/fpgaboundarymessage:latest
-docker pull "$image"
+image=ghcr.io/roonil03/fpgaboundarymessage:V1.0.0
+docker pull --platform linux/amd64 "$image"
 ```
 
-The `latest` tag follows tested builds from `main`. Use `ghcr.io/roonil03/fpgaboundarymessage:sha-<full-commit>` to pull a specific published commit. The workflow summary also provides a `docker pull` command pinned to the image digest. Public packages support anonymous pulls. For a private package, log in to `ghcr.io` with an account that has read access. [GitHub Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+The public release supports anonymous pulls. The workflow summary also provides a `docker pull` command pinned to the tested image digest.
 
 To build from the repository root instead, run these commands and use the same examples below.
 
 ```sh
 image=boundary-gate:local
-docker build -t "$image" .
+docker build --platform linux/amd64 -t "$image" .
 ```
 
 ## Filter a binary stream
@@ -23,7 +23,7 @@ docker build -t "$image" .
 The default entry point is `gate-filter`. Send one session per container through standard input. Each input record has a four-byte big-endian length followed by the complete SOFH frame. Standard output is the concatenation of admitted order and cancel frames. Use `-i` to keep standard input open and omit the TTY so the stream remains binary. See [Native filter](native.md) for the stream contract and failure behavior.
 
 ```sh
-offline=(docker run --rm --network none --read-only --cap-drop ALL
+offline=(docker run --rm --platform linux/amd64 --network none --read-only --cap-drop ALL
   --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev,size=128m,mode=1777)
 
 set -o pipefail
@@ -47,6 +47,6 @@ See the [public frame contract](../text-context.md) for creating independent ver
 
 ## Publishing
 
-The Container image workflow builds and tests the image on pull requests. A push to `main` or a manual run on `main` publishes a tested `sha-<full-commit>` image and updates `latest` while the commit is still the remote `main` tip. A stable release tag such as `v1.2.3` on a commit in `main` history publishes the commit image with the additional `1.2.3` tag. The workflow preserves existing commit and release tags.
+The Container image workflow tests Linux amd64 builds on pull requests and pushes to `main`. A manual run on `main` runs the same checks. A push of the exact Git tag `V1.0.0` on a commit in `main` history builds and tests the image before publishing it as `ghcr.io/roonil03/fpgaboundarymessage:V1.0.0`. A rerun verifies any existing image for that commit and tests it by digest.
 
-The workflow needs read and write access to the GHCR package. It creates a tag after confirming its manifest is absent. If GHCR denies the lookup during initial setup, a package maintainer must provision or connect the package and grant this repository access under the package's Actions settings before publication can proceed.
+The workflow uses this repository's GitHub Actions token to publish. If a package already exists, grant this repository write access under the package's Actions settings. [GitHub Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
