@@ -2,7 +2,7 @@ name: Gate workbench
 on:
   pull_request:
   push:
-    branches: [main, delivery]
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -19,21 +19,27 @@ jobs:
           persist-credentials: false
       - name: Build and verify the static workbench
         run: |
+          npm ci --prefix website --ignore-scripts
           docker run --rm -v "$PWD:/project" -w /project ubuntu:24.04 bash -euc '
             apt-get update -qq
             apt-get install -y --no-install-recommends ca-certificates nodejs g++ yosys yosys-dev emscripten
             node website/build.mjs
             for width in 8 32 64; do
-              for slots in 1 2; do
-                yosys -Q -q -p "read_verilog -sv -Igenerated rtl/boundary_gate.sv;
-                  chparam -set DATA_WIDTH $width -set NOTIONAL_PIPELINE 1 -set FRAME_SLOTS $slots boundary_gate_wide;
-                  prep -top boundary_gate_wide; check -assert"
+              for pipeline in 0 1; do
+                for slots in 1 2; do
+                  yosys -Q -q -p "read_verilog -sv -Igenerated rtl/boundary_gate.sv;
+                    chparam -set DATA_WIDTH $width -set NOTIONAL_PIPELINE $pipeline -set FRAME_SLOTS $slots boundary_gate_wide;
+                    prep -top boundary_gate_wide; check -assert"
+                done
               done
             done
             test -s website/dist/gate.wasm
             tar -tzf website/dist/boundary-source.tar.gz > /tmp/source-list
-            grep -qx "./text-context.md" /tmp/source-list
-            if grep -Eq "/(tests|formal|fixtures|results|build)/|/examples\.json$|/test-ui\.cjs$" /tmp/source-list; then exit 1; fi
+            for file in text-context.md benchmarks/{comparison,pipeline-timing,buffering}.md \
+              website/{package.json,package-lock.json,terrain.svg,social.png} website/artwork/{main.go,go.mod,go.sum}; do
+              grep -Fxq "./$file" /tmp/source-list
+            done
+            if grep -E "/(tests|formal|fixtures|results|build|node_modules)/|/examples\.json$|/test-[^/]*\.cjs$" /tmp/source-list; then exit 1; fi
           '
       - name: Open a session and deliver an order with the packaged engine
         run: |
@@ -57,11 +63,11 @@ jobs:
           assert.equal(order.forwardedHex, order.inputHex);
           JS
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        if: github.event_name != 'pull_request'
         with:
           path: website/dist
+          retention-days: 7
   deploy:
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/delivery')
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -82,18 +88,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           publish=false
           if [[ "$head" == "$GITHUB_SHA" ]]; then
-            if [[ "$GITHUB_REF_NAME" == main ]]; then
-              publish=true
-            else
-              # delivery bootstraps Pages only until main has the workbench.
-              status=$(curl -sS -o /dev/null -w '%{http_code}' \
-                -H "Authorization: Bearer $GH_TOKEN" \
-                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/website/build.mjs?ref=main")
-              case "$status" in 404) publish=true ;; 200) ;; *) exit 1 ;; esac
-            fi
+            publish=true
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - id: pages

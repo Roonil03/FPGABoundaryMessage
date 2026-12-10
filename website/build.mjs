@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { chmod, copyFile, lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { build } from "esbuild";
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,7 +10,6 @@ const website = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(website);
 const stage = await mkdtemp(path.join(website, ".stage-"));
 const destination = path.join(website, "dist");
-const runtimeFiles = ["index.html", "styles.css", "workbench.mjs", "engine.mjs", "policy-import.mjs"];
 // Publish the production sources explicitly. Local verification files can coexist in this checkout.
 const files = [
   "Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "Dockerfile", ".dockerignore", ".gitattributes", ".gitignore",
@@ -20,12 +21,37 @@ const files = [
   "policy/default.json", "rtl/boundary_gate.sv", "schema/order-entry.xml",
   "src/emit.rs", "src/main.rs", "src/profile.rs", "src/wire.rs",
   "website/.gitignore", "website/README.md", "website/build-engine.sh", "website/build.mjs", "website/engine-bridge.cpp",
-  ...runtimeFiles.map(name => `website/${name}`),
+  "website/engine.mjs", "website/index.html", "website/package-lock.json", "website/package.json",
+  "website/policy-import.mjs", "website/social.png", "website/styles.css", "website/terrain.svg", "website/workbench.mjs",
+  "website/artwork/README.md", "website/artwork/go.mod", "website/artwork/go.sum",
+  "website/artwork/main.go", "website/artwork/social.go", "website/artwork/terrain.go",
 ].sort();
+const featured = new Map([
+  ["rtl/boundary_gate.sv", "SystemVerilog gate"], ["schema/order-entry.xml", "Wire schema"],
+  ["policy/default.json", "Default policy"], ["docs/native.md", "Native filter integration"],
+  ["docs/container.md", "Container quickstart"],
+]);
+
+// Source paths and labels are declared in the inventories above.
+function sourceLink(file, label) {
+  const content = label ? `${label}<code>${file}</code>` : file;
+  return `<li><a href="./source/${file}" download="${path.posix.basename(file)}">${content}</a></li>`;
+}
+
+function fill(template, token, value) {
+  if (!template.includes(token)) throw new Error(`Missing template token: ${token}`);
+  return template.replaceAll(token, () => value);
+}
 
 try {
-  execFileSync("bash", [path.join(website, "build-engine.sh"), stage], { cwd: root, stdio: "inherit" });
-  for (const name of runtimeFiles) await copyFile(path.join(website, name), path.join(stage, name));
+  const args = process.argv.slice(2);
+  if (args.length === 2 && args[0] === "--engine-dir") {
+    for (const file of ["gate.mjs", "gate.wasm"]) await copyFile(path.join(args[1], file), path.join(stage, file));
+  } else if (!args.length) {
+    execFileSync("bash", [path.join(website, "build-engine.sh"), stage], { cwd: root, stdio: "inherit" });
+  } else {
+    throw new Error("Usage: node website/build.mjs [--engine-dir <compiled engine directory>]");
+  }
 
   const source = path.join(stage, "source");
   for (const name of files) {
@@ -37,9 +63,36 @@ try {
   }
   await writeFile(path.join(source, "index.json"), JSON.stringify(files));
   execFileSync("tar", ["-czf", path.join(stage, "boundary-source.tar.gz"), "-C", source, "."], { cwd: root });
-  // The official Pages uploader excludes .github directories. Keep workflows
-  // in the downloadable archive and advertise only files served individually.
-  await writeFile(path.join(source, "index.json"), JSON.stringify(files.filter(name => !name.startsWith(".github/"))));
+  // Keep dotfiles in the archive and advertise only public source paths on Pages.
+  const publicFiles = files.filter(name => !name.split("/").some(part => part.startsWith(".")));
+  await writeFile(path.join(source, "index.json"), JSON.stringify(publicFiles));
+  const hash = createHash("sha256");
+  for (const name of ["gate.mjs", "gate.wasm"]) hash.update(await readFile(path.join(stage, name)));
+  const revision = hash.digest("hex").slice(0, 16);
+  const assets = path.join(stage, "assets");
+  const outputs = await build({
+    absWorkingDir: website, entryPoints: ["workbench.mjs", "styles.css", "terrain.svg"],
+    outdir: assets, entryNames: "[name]-[hash]", bundle: true, minify: true, format: "esm",
+    target: "es2020", outExtension: { ".js": ".mjs" }, loader: { ".svg": "copy" }, metafile: true,
+    define: { BOUNDARY_GATE_MODULE: JSON.stringify(`../gate.mjs?v=${revision}`) },
+  });
+  // Keep the standalone engine module next to the compiled gate for native ES-module consumers.
+  await build({
+    entryPoints: [path.join(website, "engine.mjs")], outfile: path.join(stage, "engine.mjs"),
+    minify: true, format: "esm", target: "es2020",
+    define: { BOUNDARY_GATE_MODULE: JSON.stringify(`./gate.mjs?v=${revision}`) },
+  });
+  await copyFile(path.join(website, "social.png"), path.join(stage, "social.png"));
+  let html = await readFile(path.join(website, "index.html"), "utf8");
+  for (const [output, info] of Object.entries(outputs.metafile.outputs)) {
+    if (info.entryPoint) html = fill(html, `./${info.entryPoint}`, `./assets/${path.basename(output)}`);
+  }
+  html = fill(html, "<!-- featured-files -->", [...featured].map(([file, label]) => sourceLink(file, label)).join("\n"));
+  html = fill(html, "<!-- all-files -->", publicFiles.map(file => sourceLink(file)).join("\n"));
+  html = fill(html, "<!-- file-count -->", `${publicFiles.length} files`);
+  await writeFile(path.join(stage, "index.html"), html);
+  // GitHub Pages supplies its own headers. Compatible static hosts can use these rules.
+  await writeFile(path.join(stage, "_headers"), "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/index.html\n  Cache-Control: no-cache\n");
   await writeFile(path.join(stage, ".nojekyll"), "");
   await chmod(stage, 0o755); // The deployment runner can differ from the container build user.
   await rm(destination, { recursive: true, force: true });
