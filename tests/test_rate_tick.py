@@ -78,12 +78,15 @@ class RateTickTests(unittest.TestCase):
                               "SKIP: full-window validation tick", output)
 
     def test_long_temporary_root(self):
+        policy = dict(self.default.policy, max_notional=max(self.default.policy["max_notional"],
+                                                           self.default.policy["min_price"]))
+        profile = simulate.Profile(self.default.schema, policy, self.default.encoding, self.default.key)
         with tempfile.TemporaryDirectory(prefix="rate-tick-root-") as directory:
             long_root = Path(directory) / ("long-temporary-root-" + "x" * 140)
             long_root.mkdir()
             self.assertGreater(len(str(long_root.resolve()).encode()), 128)
             with patch.object(tempfile, "tempdir", str(long_root)):
-                output = check_rate_ticks(self.default)
+                output = check_rate_ticks(profile)
             self.assertIn("PASS: stalled-output tick", output)
 
     def test_policy_with_no_admissible_orders(self):
