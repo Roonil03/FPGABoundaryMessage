@@ -31,7 +31,9 @@ cargo run --locked -- generate --check
 cargo run --locked -- generate --policy my-policy.json --out-dir build/custom-profile
 ```
 
-Use the [public frame contract and case-generation instructions](text-context.md) to exercise the gate with your own synthetic source and receiver. Private verification drivers, corpora and tool outputs stay in the local checkout.
+The Rust generator and binary sample producer are the public successors to the Python simulation workflow. To build a synthetic source and receiver for independent verification, use the [frame contract](text-context.md).
+
+The Python driver, bounded text CLI and regression fixtures are kept in a local verification checkout. The [verification notes](docs/architecture.md#verification) describe the checks for bounded input, concurrent simulation and rate-window timing.
 
 ## Choose an input width
 
