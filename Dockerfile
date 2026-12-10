@@ -20,10 +20,12 @@ RUN cargo build --release --locked \
 FROM ubuntu:24.04
 ARG SOURCE_URL=https://github.com/Roonil03/FPGABoundaryMessage
 ARG REVISION=unknown
+ARG VERSION=dev
 LABEL org.opencontainers.image.title="FPGA order-entry boundary gate" \
       org.opencontainers.image.description="Binary stream filter, profile generator and synthesizable FPGA gate" \
       org.opencontainers.image.source="$SOURCE_URL" \
       org.opencontainers.image.revision="$REVISION" \
+      org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.licenses="Unlicense"
 
 RUN apt-get update \
